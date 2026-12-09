@@ -34,6 +34,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from atlas_voice import __version__
 from atlas_voice.assistant_config import load_assistant_config
 from atlas_voice.config import VAD_MIN_SPEECH_MS, Settings, dotenv_path
 from atlas_voice.conversation import (
@@ -112,6 +113,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="Atlas Voice",
+    version=__version__,
     docs_url="/api/docs",
     redoc_url=None,
     lifespan=lifespan,

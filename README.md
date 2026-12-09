@@ -94,7 +94,7 @@ The three services have separate addresses. Each can run or restart on its own.
 | Torch | `127.0.0.1:8080` | `GET /v1/models` lists the loaded chat model. `POST /v1/chat/completions` streams its answer. |
 | Speech | `127.0.0.1:8091` | `POST /v1/audio/transcriptions` accepts a WAV file. `POST /v1/audio/speech` returns a WAV file or streams audio samples. |
 
-To use one port for chat and speech, run the speech service on the Jetson. Start the updated Torch server with `--voice-port 8091`. Set both `ATLAS_TORCH_BASE_URL` and `ATLAS_AUDIO_BASE_URL` to `http://127.0.0.1:8080/v1`. Existing Torch installations can use the separate addresses above. [Architecture and client protocol](docs/ARCHITECTURE.md)
+The released Torch server works with the separate addresses above. For the optional single-port setup, use a Torch build whose `torch-server --help` lists `--voice-port`. Run the speech service on the Jetson. Start that Torch build with `--voice-port 8091`. Set both `ATLAS_TORCH_BASE_URL` and `ATLAS_AUDIO_BASE_URL` to `http://127.0.0.1:8080/v1`. [Architecture and client protocol](docs/ARCHITECTURE.md) · [Torch audio support](https://github.com/skipauthenticate/torch/pull/33)
 
 ## Help
 
