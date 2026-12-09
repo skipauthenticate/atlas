@@ -15,6 +15,8 @@ from atlas_voice.providers.whisperx_provider import transcribe_audio as transcri
 
 def realtime_asr_provider_chain(settings: Settings) -> list[str]:
     configured_provider = _normalize_provider(settings.asr_provider)
+    if configured_provider == "local-http":
+        return [configured_provider]
     providers: list[str] = []
 
     prefer_hyprwhspr = getattr(settings, "realtime_asr_prefer_hyprwhspr", True)
@@ -73,6 +75,10 @@ def _transcribe_with_provider(
     settings: Settings,
     provider: str,
 ) -> dict[str, Any]:
+    if provider == "local-http":
+        from .local_http import transcribe_local
+
+        return transcribe_local(audio_path, settings)
     if provider == "hyprwhspr":
         return transcribe_hyprwhspr(audio_path, settings)
     if provider == "faster-whisper":

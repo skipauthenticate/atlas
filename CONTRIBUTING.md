@@ -9,8 +9,9 @@ or shared use.
 ```bash
 python -m venv .venv
 . .venv/bin/activate
-pip install -e ".[dev]"
-python -m unittest discover -s tests
+pip install -e ".[dev]" -r requirements/voice-model-benchmark-report.txt
+python -m pytest -q tests
+node --test tests/pcm_playback.test.mjs
 scripts/check-open-source-ready.sh
 ```
 

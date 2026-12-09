@@ -26,6 +26,7 @@ class RealtimeSourceContextTests(unittest.TestCase):
                 "ATLAS_VOICE_HF_CACHE": str(self.root / "cache" / "huggingface"),
                 "ATLAS_VOICE_ASSISTANT_CONFIG": str(self.root / "config" / "atlas.assistant.yaml"),
                 "ATLAS_ASSISTANT_ENABLED": "true",
+                "LLM_BASE_URL": "http://127.0.0.1:8080/v1/chat/completions",
                 "ATLAS_VOICE_TTS_PROVIDER": "none",
                 "ATLAS_VOICE_STUB_MODE": "true",
                 "WHISPERX_DEVICE": "cpu",
@@ -283,6 +284,32 @@ class RealtimeSourceContextTests(unittest.TestCase):
         )
         self.assertEqual(error["type"], "error")
         self.assertIn("light, torch, fire", error["error"]["message"])
+
+    def test_spoken_correction_keeps_the_interrupted_question(self) -> None:
+        client = TestClient(self.web_app.app)
+        started, release = threading.Event(), threading.Event()
+        history = []
+        def generate(text, _settings, **options):
+            if text == "Use Monday":
+                started.set()
+                release.wait(3)
+            else:
+                history.extend(options["history"])
+            return RealtimeReply(text="Updated", latency_ms=10)
+
+        with patch.object(self.web_app, "generate_realtime_reply", side_effect=generate):
+            auth = client.post("/api/realtime/connect").json()
+            with client.websocket_connect(auth["websocket_path"], headers={
+                "Authorization": "Bearer " + auth["token"]
+            }) as socket:
+                try:
+                    socket.send_json({"type": "input_text", "text": "Use Monday"})
+                    self.assertTrue(started.wait(2))
+                    socket.send_json({"type": "input_text", "text": "Tuesday instead"})
+                    _receive_until(socket, "response.done")
+                finally:
+                    release.set()
+        self.assertEqual(history, [{"role": "user", "content": "Use Monday"}])
 
     def test_voice_profile_switch_cancels_active_response_first(self) -> None:
         client = TestClient(self.web_app.app)

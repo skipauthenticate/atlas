@@ -1,4 +1,4 @@
-ARG APP_BASE_IMAGE=python:3.11-slim
+ARG APP_BASE_IMAGE=python:3.12-slim
 
 FROM ${APP_BASE_IMAGE} AS base
 

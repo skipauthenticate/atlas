@@ -55,9 +55,9 @@ The assistant health payload includes:
 A TTS sidecar connection failure degrades assistant health instead of crashing the
 web process. Database or privacy errors are treated as hard errors.
 
-## Phase 1: Local TTS Sidecar
+## Optional Qwen3 speech service
 
-Atlas ships an OpenAI-compatible Qwen3 TTS sidecar at:
+The default live system uses the speech service in `voice/`. Install the optional Qwen3 speech service to use this address on a Jetson.
 
 ```text
 http://127.0.0.1:8008/v1/audio/speech
@@ -70,9 +70,7 @@ scripts/install-gpu-venv.sh
 scripts/install-qwen-tts.sh
 ```
 
-The direct voice profile defaults to the 0.6B CustomVoice checkpoint and Aiden,
-which fit alongside the local LLM on an AGX Orin 64GB while materially improving
-prosody over the legacy fallback:
+Select the 0.6B CustomVoice model and its Aiden voice with these settings.
 
 ```bash
 export ATLAS_ASSISTANT_ENABLED=true
@@ -121,11 +119,7 @@ export ATLAS_REALTIME_HOST=127.0.0.1
 service bind host. Keep it on `127.0.0.1` unless a local LAN listener has been
 explicitly reviewed and allowed.
 
-Run the web app, then connect to the websocket:
-
-```text
-ws://127.0.0.1:8787/v1/realtime
-```
+Start the app and request a connection token with `POST /api/realtime/connect`. Open `ws://127.0.0.1:8787/v1/realtime` with the token in the `Authorization: Bearer <token>` header.
 
 Supported event paths include `input_text`, `conversation.item.create` plus
 `response.create`, and `input_audio_buffer.append` / `input_audio_buffer.commit`.
@@ -205,8 +199,8 @@ Tune the energy detector with:
 ```bash
 export ATLAS_VOICE_REALTIME_VAD_ENABLED=true
 export ATLAS_VOICE_REALTIME_VAD_THRESHOLD=500
-export ATLAS_VOICE_REALTIME_VAD_MIN_SPEECH_MS=200
-export ATLAS_VOICE_REALTIME_VAD_SILENCE_MS=600
+export ATLAS_VOICE_REALTIME_VAD_MIN_SPEECH_MS=160
+export ATLAS_VOICE_REALTIME_VAD_SILENCE_MS=420
 ```
 
 A minimal text event looks like:

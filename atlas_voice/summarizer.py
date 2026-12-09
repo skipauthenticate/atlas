@@ -519,6 +519,7 @@ def summarize_with_llm(
     """
     import httpx
     import time
+    from .model_client import model_client
 
     if not chunks:
         return "No transcript text was available to summarize.", []
@@ -531,7 +532,7 @@ def summarize_with_llm(
     per_request_timeout = max(per_request_timeout, 120.0)  # minimum 2 min
 
     outputs: list[dict[str, Any]] = []
-    with httpx.Client(timeout=timeout_seconds) as client:
+    with model_client(settings, settings.llm_base_url, timeout_seconds) as client:
         for index, chunk in enumerate(chunks, start=1):
             prompt = build_summary_prompt(chunk, index, len(chunks), template=tpl)
             max_retries = 2

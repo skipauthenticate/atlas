@@ -27,7 +27,7 @@
       });
     });
   </script>
-  <script src="/static/voice.js?v=20260710.5" defer></script>
+  <script type="module" src="/static/voice.js?v=20261209.2"></script>
   <script src="/static/recordings.js?v=20260710.2" defer></script>
 {% endblock %}
 
@@ -58,7 +58,7 @@
         <dl class="command-runtime" aria-label="Runtime snapshot">
           <div>
             <dt>Privacy</dt>
-            <dd>On-device</dd>
+            <dd>{{ 'On-device' if status.privacy.status == 'ok' else ('Web enabled' if status.privacy.status == 'warn' else 'Check settings') }}</dd>
           </div>
           <div>
             <dt>Processing</dt>
@@ -191,7 +191,7 @@
           </div>
         {% endif %}
       {% else %}
-        <div class="empty tight">No live thread yet.</div>
+        <div class="empty tight" data-transcript-empty>No live thread yet.</div>
       {% endif %}
     </section>
 

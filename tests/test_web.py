@@ -2870,56 +2870,6 @@ class WebTests(unittest.TestCase):
             self.assertIn("Updating your notes", detail.text)
             self.assertIn("Cached summary", detail.text)
 
-    def test_recording_detail_can_sync_to_anythingllm(self) -> None:
-        with TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            os.environ["ATLAS_VOICE_DATA_DIR"] = str(root / "data")
-            os.environ["ATLAS_VOICE_MODELS_DIR"] = str(root / "models")
-            os.environ["ATLAS_VOICE_HF_CACHE"] = str(root / "cache" / "huggingface")
-            os.environ["ATLAS_VOICE_ASSISTANT_CONFIG"] = str(
-                root / "config" / "atlas.assistant.yaml"
-            )
-            os.environ["ATLAS_VOICE_TTS_PROVIDER"] = "none"
-            os.environ["ATLAS_VOICE_STUB_MODE"] = "true"
-            os.environ["WHISPERX_DEVICE"] = "cpu"
-            os.environ["WHISPERX_MODEL"] = "tiny.en"
-            os.environ["WHISPERX_COMPUTE_TYPE"] = "int8"
-            os.environ["ANYTHINGLLM_BASE_URL"] = "http://127.0.0.1:3001/api"
-            os.environ["ANYTHINGLLM_API_KEY"] = "test-key"
-            os.environ["ANYTHINGLLM_WORKSPACE_SLUG"] = "notes"
-
-            import atlas_voice.web.app as web_app
-
-            web_app = importlib.reload(web_app)
-            web_app.settings.ensure_directories()
-            web_app.db.initialize()
-            recording_id = web_app.db.create_recording(root / "audio.wav", title="Test Audio")
-            web_app.db.update_recording(recording_id, status="done")
-            web_app.db.replace_segments(
-                recording_id,
-                [
-                    {
-                        "start": 0,
-                        "end": 1,
-                        "speaker": "SPEAKER_00",
-                        "text": "Atlas Voice transcript",
-                    }
-                ],
-            )
-            web_app.db.save_summary(recording_id, "Atlas Voice summary", model="test")
-
-            client = TestClient(web_app.app)
-            with patch.object(
-                web_app,
-                "sync_recording_to_anythingllm",
-                return_value={"success": True, "documents": []},
-            ) as sync_mock:
-                response = client.post(f"/recordings/{recording_id}/sync-anythingllm")
-
-            self.assertEqual(response.status_code, 200)
-            self.assertIn("Synced to AnythingLLM", response.text)
-            sync_mock.assert_called_once_with(web_app.db, recording_id, web_app.settings)
-
 
 def _pcm_tone(sample_rate: int, seconds: float, *, amplitude: int) -> bytes:
     samples = array("h")

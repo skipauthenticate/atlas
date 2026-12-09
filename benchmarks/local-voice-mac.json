@@ -1,0 +1,989 @@
+{
+  "date": "2026-12-09",
+  "hardware": "Apple M3 Pro, 12 CPU cores, 36 GB RAM",
+  "os": "macOS 26.6.2",
+  "model": "unsloth/Qwen3.5-2B-GGUF/Qwen3.5-2B-Q4_K_M.gguf",
+  "model_revision": "f6d5376be1edb4d416d56da11e5397a961aca8ae",
+  "model_sha256": "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223",
+  "chat_runtime": "llama.cpp 11429 d81235049 Metal",
+  "synthesis": "phonon-31m-en",
+  "runs": [
+    {
+      "mode": "hands-free",
+      "format": "pcm16",
+      "input_audio_vad": {
+        "enabled": true,
+        "type": "energy",
+        "threshold": 500.0,
+        "min_speech_ms": 160,
+        "silence_ms": 420
+      },
+      "turns": [
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 421,
+          "transcript_ms": 478,
+          "first_text_ms": 536,
+          "first_audio_ms": 651,
+          "done_ms": 721
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 421,
+          "transcript_ms": 479,
+          "first_text_ms": 533,
+          "first_audio_ms": 661,
+          "done_ms": 716
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 420,
+          "transcript_ms": 474,
+          "first_text_ms": 537,
+          "first_audio_ms": 641,
+          "done_ms": 710
+        },
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 420,
+          "transcript_ms": 466,
+          "first_text_ms": 521,
+          "first_audio_ms": 632,
+          "done_ms": 696
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 421,
+          "transcript_ms": 499,
+          "first_text_ms": 578,
+          "first_audio_ms": 742,
+          "done_ms": 947
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 421,
+          "transcript_ms": 504,
+          "first_text_ms": 570,
+          "first_audio_ms": 937,
+          "done_ms": 1166
+        },
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 421,
+          "transcript_ms": 494,
+          "first_text_ms": 560,
+          "first_audio_ms": 700,
+          "done_ms": 822
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 424,
+          "transcript_ms": 500,
+          "first_text_ms": 571,
+          "first_audio_ms": 737,
+          "done_ms": 844
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 422,
+          "transcript_ms": 498,
+          "first_text_ms": 566,
+          "first_audio_ms": 731,
+          "done_ms": 824
+        }
+      ],
+      "median_first_audio_ms": 700,
+      "recognition": "moonshine-base-en"
+    },
+    {
+      "mode": "manual",
+      "format": "pcm16",
+      "input_audio_vad": {
+        "enabled": true,
+        "type": "energy",
+        "threshold": 500.0,
+        "min_speech_ms": 160,
+        "silence_ms": 420
+      },
+      "turns": [
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 39,
+          "first_text_ms": 91,
+          "first_audio_ms": 199,
+          "done_ms": 269
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 43,
+          "first_text_ms": 92,
+          "first_audio_ms": 216,
+          "done_ms": 266
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 47,
+          "first_text_ms": 96,
+          "first_audio_ms": 192,
+          "done_ms": 246
+        },
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 41,
+          "first_text_ms": 89,
+          "first_audio_ms": 197,
+          "done_ms": 257
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 40,
+          "first_text_ms": 89,
+          "first_audio_ms": 215,
+          "done_ms": 267
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 45,
+          "first_text_ms": 93,
+          "first_audio_ms": 188,
+          "done_ms": 240
+        },
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 41,
+          "first_text_ms": 89,
+          "first_audio_ms": 201,
+          "done_ms": 258
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 40,
+          "first_text_ms": 88,
+          "first_audio_ms": 207,
+          "done_ms": 258
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 45,
+          "first_text_ms": 93,
+          "first_audio_ms": 189,
+          "done_ms": 240
+        }
+      ],
+      "median_first_audio_ms": 199,
+      "recognition": "moonshine-base-en"
+    },
+    {
+      "mode": "hands-free",
+      "format": "wav",
+      "input_audio_vad": {
+        "enabled": true,
+        "type": "energy",
+        "threshold": 500.0,
+        "min_speech_ms": 160,
+        "silence_ms": 420
+      },
+      "turns": [
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 420,
+          "transcript_ms": 494,
+          "first_text_ms": 565,
+          "first_audio_ms": 762,
+          "done_ms": 767
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 421,
+          "transcript_ms": 491,
+          "first_text_ms": 547,
+          "first_audio_ms": 721,
+          "done_ms": 726
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 421,
+          "transcript_ms": 500,
+          "first_text_ms": 553,
+          "first_audio_ms": 723,
+          "done_ms": 727
+        },
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 420,
+          "transcript_ms": 467,
+          "first_text_ms": 527,
+          "first_audio_ms": 693,
+          "done_ms": 697
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 422,
+          "transcript_ms": 495,
+          "first_text_ms": 552,
+          "first_audio_ms": 743,
+          "done_ms": 747
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 420,
+          "transcript_ms": 474,
+          "first_text_ms": 536,
+          "first_audio_ms": 690,
+          "done_ms": 694
+        },
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 421,
+          "transcript_ms": 491,
+          "first_text_ms": 551,
+          "first_audio_ms": 723,
+          "done_ms": 727
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 421,
+          "transcript_ms": 493,
+          "first_text_ms": 552,
+          "first_audio_ms": 753,
+          "done_ms": 757
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 420,
+          "transcript_ms": 485,
+          "first_text_ms": 542,
+          "first_audio_ms": 692,
+          "done_ms": 696
+        }
+      ],
+      "median_first_audio_ms": 723,
+      "recognition": "moonshine-base-en"
+    },
+    {
+      "mode": "manual",
+      "format": "wav",
+      "input_audio_vad": {
+        "enabled": true,
+        "type": "energy",
+        "threshold": 500.0,
+        "min_speech_ms": 160,
+        "silence_ms": 420
+      },
+      "turns": [
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 44,
+          "first_text_ms": 94,
+          "first_audio_ms": 285,
+          "done_ms": 289
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 43,
+          "first_text_ms": 92,
+          "first_audio_ms": 261,
+          "done_ms": 265
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 44,
+          "first_text_ms": 93,
+          "first_audio_ms": 240,
+          "done_ms": 244
+        },
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 40,
+          "first_text_ms": 89,
+          "first_audio_ms": 256,
+          "done_ms": 260
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 40,
+          "first_text_ms": 89,
+          "first_audio_ms": 258,
+          "done_ms": 263
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 44,
+          "first_text_ms": 93,
+          "first_audio_ms": 239,
+          "done_ms": 243
+        },
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 41,
+          "first_text_ms": 90,
+          "first_audio_ms": 261,
+          "done_ms": 266
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 41,
+          "first_text_ms": 89,
+          "first_audio_ms": 255,
+          "done_ms": 261
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 44,
+          "first_text_ms": 97,
+          "first_audio_ms": 256,
+          "done_ms": 260
+        }
+      ],
+      "median_first_audio_ms": 256,
+      "recognition": "moonshine-base-en"
+    },
+    {
+      "mode": "hands-free",
+      "format": "pcm16",
+      "input_audio_vad": {
+        "enabled": true,
+        "type": "energy",
+        "threshold": 500.0,
+        "min_speech_ms": 160,
+        "silence_ms": 420
+      },
+      "turns": [
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 421,
+          "transcript_ms": 525,
+          "first_text_ms": 584,
+          "first_audio_ms": 695,
+          "done_ms": 765
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 420,
+          "transcript_ms": 531,
+          "first_text_ms": 589,
+          "first_audio_ms": 719,
+          "done_ms": 786
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 421,
+          "transcript_ms": 490,
+          "first_text_ms": 548,
+          "first_audio_ms": 648,
+          "done_ms": 704
+        },
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 421,
+          "transcript_ms": 507,
+          "first_text_ms": 563,
+          "first_audio_ms": 671,
+          "done_ms": 728
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 420,
+          "transcript_ms": 526,
+          "first_text_ms": 588,
+          "first_audio_ms": 710,
+          "done_ms": 765
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 421,
+          "transcript_ms": 479,
+          "first_text_ms": 536,
+          "first_audio_ms": 636,
+          "done_ms": 804
+        },
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 421,
+          "transcript_ms": 668,
+          "first_text_ms": 745,
+          "first_audio_ms": 899,
+          "done_ms": 1030
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 419,
+          "transcript_ms": 524,
+          "first_text_ms": 583,
+          "first_audio_ms": 704,
+          "done_ms": 764
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 420,
+          "transcript_ms": 478,
+          "first_text_ms": 540,
+          "first_audio_ms": 646,
+          "done_ms": 707
+        }
+      ],
+      "median_first_audio_ms": 695,
+      "recognition": "moonshine-medium-streaming-en"
+    },
+    {
+      "mode": "hands-free",
+      "format": "pcm16",
+      "turns": [
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 600,
+          "transcript_ms": 647,
+          "first_text_ms": 706,
+          "first_audio_ms": 819,
+          "done_ms": 883
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 601,
+          "transcript_ms": 656,
+          "first_text_ms": 714,
+          "first_audio_ms": 835,
+          "done_ms": 889
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 602,
+          "transcript_ms": 665,
+          "first_text_ms": 724,
+          "first_audio_ms": 821,
+          "done_ms": 877
+        },
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 601,
+          "transcript_ms": 657,
+          "first_text_ms": 716,
+          "first_audio_ms": 827,
+          "done_ms": 890
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 602,
+          "transcript_ms": 658,
+          "first_text_ms": 721,
+          "first_audio_ms": 848,
+          "done_ms": 905
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 601,
+          "transcript_ms": 658,
+          "first_text_ms": 720,
+          "first_audio_ms": 820,
+          "done_ms": 878
+        },
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 600,
+          "transcript_ms": 653,
+          "first_text_ms": 711,
+          "first_audio_ms": 825,
+          "done_ms": 888
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 600,
+          "transcript_ms": 656,
+          "first_text_ms": 711,
+          "first_audio_ms": 836,
+          "done_ms": 891
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 600,
+          "transcript_ms": 651,
+          "first_text_ms": 705,
+          "first_audio_ms": 804,
+          "done_ms": 861
+        }
+      ],
+      "median_first_audio_ms": 825,
+      "recognition": "moonshine-base-en",
+      "input_audio_vad": {
+        "enabled": true,
+        "type": "energy",
+        "threshold": 500.0,
+        "min_speech_ms": 200,
+        "silence_ms": 600
+      }
+    },
+    {
+      "mode": "manual",
+      "format": "pcm16",
+      "turns": [
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 61,
+          "first_text_ms": 118,
+          "first_audio_ms": 241,
+          "done_ms": 313
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 49,
+          "first_text_ms": 101,
+          "first_audio_ms": 234,
+          "done_ms": 308
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 52,
+          "first_text_ms": 106,
+          "first_audio_ms": 214,
+          "done_ms": 274
+        },
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 47,
+          "first_text_ms": 101,
+          "first_audio_ms": 222,
+          "done_ms": 294
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 48,
+          "first_text_ms": 101,
+          "first_audio_ms": 244,
+          "done_ms": 334
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 3,
+          "transcript_ms": 89,
+          "first_text_ms": 148,
+          "first_audio_ms": 262,
+          "done_ms": 586
+        },
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 78,
+          "first_text_ms": 138,
+          "first_audio_ms": 261,
+          "done_ms": 344
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 5,
+          "transcript_ms": 57,
+          "first_text_ms": 111,
+          "first_audio_ms": 242,
+          "done_ms": 319
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 63,
+          "first_text_ms": 118,
+          "first_audio_ms": 240,
+          "done_ms": 308
+        }
+      ],
+      "median_first_audio_ms": 241,
+      "recognition": "moonshine-base-en",
+      "input_audio_vad": {
+        "enabled": true,
+        "type": "energy",
+        "threshold": 500.0,
+        "min_speech_ms": 200,
+        "silence_ms": 600
+      }
+    },
+    {
+      "mode": "hands-free",
+      "format": "wav",
+      "turns": [
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 601,
+          "transcript_ms": 656,
+          "first_text_ms": 713,
+          "first_audio_ms": 897,
+          "done_ms": 904
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 599,
+          "transcript_ms": 650,
+          "first_text_ms": 709,
+          "first_audio_ms": 897,
+          "done_ms": 902
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 600,
+          "transcript_ms": 655,
+          "first_text_ms": 717,
+          "first_audio_ms": 884,
+          "done_ms": 889
+        },
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 601,
+          "transcript_ms": 649,
+          "first_text_ms": 714,
+          "first_audio_ms": 893,
+          "done_ms": 896
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 603,
+          "transcript_ms": 652,
+          "first_text_ms": 712,
+          "first_audio_ms": 905,
+          "done_ms": 909
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 601,
+          "transcript_ms": 667,
+          "first_text_ms": 739,
+          "first_audio_ms": 940,
+          "done_ms": 946
+        },
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 600,
+          "transcript_ms": 654,
+          "first_text_ms": 716,
+          "first_audio_ms": 907,
+          "done_ms": 911
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 600,
+          "transcript_ms": 657,
+          "first_text_ms": 720,
+          "first_audio_ms": 920,
+          "done_ms": 925
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 601,
+          "transcript_ms": 669,
+          "first_text_ms": 733,
+          "first_audio_ms": 911,
+          "done_ms": 916
+        }
+      ],
+      "median_first_audio_ms": 905,
+      "recognition": "moonshine-base-en",
+      "input_audio_vad": {
+        "enabled": true,
+        "type": "energy",
+        "threshold": 500.0,
+        "min_speech_ms": 200,
+        "silence_ms": 600
+      }
+    },
+    {
+      "mode": "manual",
+      "format": "wav",
+      "turns": [
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 44,
+          "first_text_ms": 94,
+          "first_audio_ms": 275,
+          "done_ms": 280
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 46,
+          "first_text_ms": 96,
+          "first_audio_ms": 280,
+          "done_ms": 285
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 50,
+          "first_text_ms": 102,
+          "first_audio_ms": 265,
+          "done_ms": 270
+        },
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 45,
+          "first_text_ms": 96,
+          "first_audio_ms": 276,
+          "done_ms": 281
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 48,
+          "first_text_ms": 98,
+          "first_audio_ms": 285,
+          "done_ms": 290
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 51,
+          "first_text_ms": 101,
+          "first_audio_ms": 257,
+          "done_ms": 262
+        },
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 43,
+          "first_text_ms": 100,
+          "first_audio_ms": 284,
+          "done_ms": 292
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 43,
+          "first_text_ms": 99,
+          "first_audio_ms": 285,
+          "done_ms": 289
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 2,
+          "transcript_ms": 56,
+          "first_text_ms": 110,
+          "first_audio_ms": 269,
+          "done_ms": 273
+        }
+      ],
+      "median_first_audio_ms": 276,
+      "recognition": "moonshine-base-en",
+      "input_audio_vad": {
+        "enabled": true,
+        "type": "energy",
+        "threshold": 500.0,
+        "min_speech_ms": 200,
+        "silence_ms": 600
+      }
+    }
+  ],
+  "jetson_check": {
+    "date": "2026-12-09",
+    "chat_runtime": "Torch",
+    "chat_hardware": "NVIDIA Jetson AGX Orin Developer Kit",
+    "jetson_linux": "R39.2.1",
+    "chat_model": "Qwen4-35B-A3B-UD-Q6_K_XL",
+    "speech_hardware": "Apple M3 Pro",
+    "recognition": "moonshine-base-en",
+    "synthesis": "phonon-31m-en",
+    "warmup_turns": 0,
+    "mode": "hands-free",
+    "format": "pcm16",
+    "input_audio_vad": {
+      "enabled": true,
+      "type": "energy",
+      "threshold": 500.0,
+      "min_speech_ms": 160,
+      "silence_ms": 420
+    },
+    "turns": [
+      {
+        "clip": "capital.wav",
+        "transcript": "What is the capital of Japan?",
+        "reply": "The capital of Japan is Tokyo. It's been the seat of the Japanese government since 1868, when the emperor moved from Kyoto to what was then called Edo and renamed it Tokyo, meaning \"eastern capital.\"",
+        "commit_ack_ms": 422,
+        "transcript_ms": 516,
+        "first_text_ms": 1319,
+        "first_audio_ms": 1483,
+        "done_ms": 2524
+      }
+    ]
+  }
+}

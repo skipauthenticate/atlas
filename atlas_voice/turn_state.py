@@ -6,6 +6,8 @@ from array import array
 from dataclasses import dataclass, field
 from typing import Any
 
+from .config import VAD_MIN_SPEECH_MS, VAD_SILENCE_MS
+
 
 @dataclass(frozen=True)
 class RealtimeVadResult:
@@ -62,6 +64,9 @@ class RealtimeTurnState:
                 self._audio_buffer.clear()
         return len(self._audio_buffer)
 
+    def audio_snapshot(self) -> bytes:
+        return bytes(self._audio_buffer)
+
     def clear_audio(self) -> None:
         self._audio_buffer.clear()
         self.audio_media_type = None
@@ -100,8 +105,8 @@ class RealtimeTurnState:
         enabled: bool = True,
         media_type: str | None = None,
         energy_threshold: float = 500.0,
-        min_speech_ms: int = 200,
-        silence_duration_ms: int = 600,
+        min_speech_ms: int = VAD_MIN_SPEECH_MS,
+        silence_duration_ms: int = VAD_SILENCE_MS,
     ) -> RealtimeVadResult:
         if not enabled or not payload:
             return RealtimeVadResult(analyzed=False)
@@ -193,4 +198,4 @@ def _is_pcm_audio(media_type: str | None) -> bool:
     if not media_type:
         return True
     cleaned = _clean_media_type(str(media_type))
-    return cleaned in {"audio/pcm", "audio/raw", "audio/wav", "audio/x-wav"}
+    return cleaned in {"audio/pcm", "audio/raw"}

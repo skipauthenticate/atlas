@@ -2,14 +2,14 @@
 {% block title %}Voice - Atlas Voice{% endblock %}
 {% block body_class %}voice-page{% endblock %}
 {% block head_extra %}
-  <script src="/static/voice.js?v=20260710.5" defer></script>
+  <script type="module" src="/static/voice.js?v=20261209.2"></script>
 {% endblock %}
 
 {% block content %}
   {% set fallback_voice_profiles = [
-    {'id': 'light', 'name': 'Light', 'promise': 'Fastest replies', 'description': 'Uses the smallest realtime language model and the least context.', 'icon': 'feather.svg'},
+    {'id': 'light', 'name': 'Light', 'promise': 'Fastest replies', 'description': 'Includes up to 3,000 characters of local evidence by default.', 'icon': 'feather.svg'},
     {'id': 'torch', 'name': 'Torch', 'promise': 'Balanced', 'description': 'The recommended balance of conversational quality and response time.', 'icon': 'flame.svg'},
-    {'id': 'fire', 'name': 'Fire', 'promise': 'Strongest reasoning', 'description': 'Uses the strongest configured local model and a larger evidence budget.', 'icon': 'flame-kindling.svg'}
+    {'id': 'fire', 'name': 'Fire', 'promise': 'More context', 'description': 'Includes up to 12,000 characters of local evidence by default.', 'icon': 'flame-kindling.svg'}
   ] %}
   {% set available_voice_profiles = voice_settings.voice_profiles if voice_settings.voice_profiles is defined and voice_settings.voice_profiles else fallback_voice_profiles %}
   {% set default_voice_profile = voice_settings.default_voice_profile if voice_settings.default_voice_profile is defined else 'torch' %}
@@ -20,7 +20,6 @@
       {% set default_voice_profile_view.icon = profile.icon %}
     {% endif %}
   {% endfor %}
-  {% set initial_voice_model = voice_settings.llm_model if voice_settings.llm_model is defined and '://' not in voice_settings.llm_model else 'Local model' %}
   {% set default_quality_icon = namespace(value='flame.svg') %}
   {% for profile in runtime.quality_profiles %}
     {% if profile.id == runtime.default_quality_tier %}{% set default_quality_icon.value = profile.icon %}{% endif %}
@@ -30,8 +29,7 @@
       <div class="voice-page-identity">
         <span class="voice-page-icon" aria-hidden="true"><img src="/static/icons/audio-waveform.svg" alt=""></span>
         <div>
-          <h1>Voice</h1>
-          <small>Atlas Studio</small>
+          <h1>Voice Studio</h1>
         </div>
       </div>
 
@@ -42,11 +40,11 @@
       </form>
 
       <div class="voice-app-actions">
-        <span class="local-badge"><img class="ui-icon" src="/static/icons/shield.svg" alt="">{% if voice_settings.web_search_enabled %}Local AI · web opt-in{% else %}Local only{% endif %}</span>
+        <span class="local-badge"><img class="ui-icon" src="/static/icons/shield.svg" alt="">{% if status.privacy.status == 'error' %}Check privacy settings{% elif status.privacy.status == 'warn' %}Web search enabled{% else %}Local only{% endif %}</span>
         <button class="icon-button" type="button" data-settings-open aria-label="Open voice settings" title="Voice settings">
           <img class="ui-icon" src="/static/icons/settings.svg" alt="">
         </button>
-        <span class="voice-avatar" aria-label="Atlas profile">A</span>
+        <a class="mobile-workspace-link" href="/" aria-label="Open workspace" title="Open workspace"><img class="ui-icon" src="/static/icons/house.svg" alt=""></a>
       </div>
     </header>
 
@@ -81,30 +79,40 @@
     </section>
 
     <div class="voice-session-layout">
-      <main id="voice-live-panel" class="voice-main" role="tabpanel" aria-labelledby="voice-live-tab" tabindex="0">
+      <section id="voice-live-panel" class="voice-main" role="tabpanel" aria-labelledby="voice-live-tab" tabindex="0">
         <section class="voice-live-stage" aria-label="Realtime call" data-voice-stage data-voice-state="idle">
           <header class="voice-stage-meta">
             <span class="voice-connection-dot" aria-hidden="true"></span>
-            <span class="voice-connection-label" data-voice-connection>{{ 'ready' if assistant_enabled else 'offline' }}</span>
-            <span class="voice-stage-model">{{ voice_settings.tts_voice if voice_settings.tts_voice is defined else 'Aiden' }}</span>
+            <span class="voice-connection-label" data-voice-connection>{{ 'Standby' if assistant_enabled else 'Offline' }}</span>
+            <span class="voice-stage-model">{% if voice_settings.tts_provider != 'none' %}Voice · {{ voice_settings.tts_model if voice_settings.tts_voice == 'default' else voice_settings.tts_voice }}{% else %}Text output{% endif %}</span>
           </header>
 
           <div class="voice-bubble-wrap">
             <canvas class="voice-bubble" width="560" height="560" data-voice-bubble aria-hidden="true"></canvas>
             <div class="voice-bubble-label" aria-live="polite">
-              <span data-bubble-kicker>{{ 'Local voice' if assistant_enabled else 'Voice unavailable' }}</span>
-              <strong data-call-title>{{ 'Call Atlas' if assistant_enabled else 'Assistant is off' }}</strong>
+              <span data-bubble-kicker>{{ 'Microphone off' if assistant_enabled else 'Voice unavailable' }}</span>
+              <strong data-call-title>{{ 'Talk to Atlas' if assistant_enabled else 'Assistant is off' }}</strong>
               <small data-call-state>{{ voice_settings.sample_rate }} Hz / {{ voice_settings.channels }} channel</small>
             </div>
           </div>
 
           <div class="voice-live-caption" aria-live="polite" aria-atomic="true">
-            <span class="caption-pulse" aria-hidden="true"></span>
             <div class="voice-live-caption-copy">
-              <p data-live-caption>{{ 'Ready when you are' if assistant_enabled else 'Enable the assistant in settings' }}</p>
-              <small id="voice-capture-help" data-capture-help>{% if assistant_enabled %}Pause stops the microphone but keeps typing available. Private discards capture and blocks all input.{% else %}Turn on the assistant in Settings to start a local call.{% endif %}</small>
+              <p data-live-caption>{{ 'Start a call to speak.' if assistant_enabled else 'Voice calls are off.' }}</p>
+              <small id="voice-capture-help" data-capture-help>{% if assistant_enabled %}Atlas opens your microphone when you start the call.{% else %}Set ATLAS_ASSISTANT_ENABLED=true and restart Atlas.{% endif %}</small>
             </div>
           </div>
+          <dl class="voice-metrics" aria-label="Last response timing">
+            <div title="Time for the language model to produce its first token.">
+              <dt>First token</dt><dd data-first-token>—</dd>
+            </div>
+            <div title="Time from accepted input to the first audio segment at the server.">
+              <dt>First audio</dt><dd data-first-audio>—</dd>
+            </div>
+            <div title="Time from the last detected microphone sound or typed prompt to browser playback.">
+              <dt>Playback start</dt><dd data-playback-delay>—</dd>
+            </div>
+          </dl>
         </section>
 
         <form class="voice-prompt voice-composer" action="/upload" method="post" enctype="multipart/form-data" aria-label="Typed prompt" data-voice-prompt data-chat-composer data-upload-endpoint="/upload">
@@ -160,7 +168,7 @@
             <small>Applies to every attached recording. Extra voices are still kept separate.</small>
           </div>
         </form>
-      </main>
+      </section>
 
       {% set latest = sessions[0] if sessions else none %}
       <aside id="voice-conversation" class="voice-transcript-panel" role="tabpanel" aria-labelledby="voice-transcript-tab" tabindex="0" data-transcript-stream hidden>
@@ -203,10 +211,10 @@
       </div>
 
       <div class="voice-transport-actions">
-        <button class="transport-primary call-start" type="button" data-transport-action="start-call" aria-pressed="false" {% if not assistant_enabled %}disabled{% endif %}>
+        <button class="transport-primary call-start" type="button" aria-label="Start call" title="Start call" data-transport-action="start-call" aria-pressed="false" {% if not assistant_enabled %}disabled{% endif %}>
           <img class="ui-icon" src="/static/icons/phone.svg" alt=""><span>Start call</span>
         </button>
-        <button class="transport-primary call-end" type="button" data-transport-action="end-call" aria-pressed="false" disabled>
+        <button class="transport-primary call-end" type="button" aria-label="End call" title="End call" data-transport-action="end-call" aria-pressed="false" disabled>
           <img class="ui-icon" src="/static/icons/phone-off.svg" alt=""><span>End call</span>
         </button>
         <button class="transport-icon" type="button" data-transport-action="mic" aria-label="Mute microphone" title="Mute microphone" aria-pressed="false" disabled>
@@ -308,7 +316,7 @@
     <section id="voice-stt-playground" class="voice-playground" data-stt-playground data-endpoint="/api/voice/playground/stt">
       <div class="section-heading compact">
         <h3>Speech to Text</h3>
-        <small>{{ runtime.asr_provider }}</small>
+        <small>{{ voice_settings.asr_provider }}</small>
       </div>
       <form class="voice-playground-form" enctype="multipart/form-data">
         <label>
@@ -317,7 +325,7 @@
         </label>
         <button type="submit" {% if not assistant_enabled %}disabled{% endif %}>Transcribe</button>
       </form>
-      <output data-stt-playground-result data-playground-latency="stt">{{ runtime.asr_provider }}</output>
+      <output data-stt-playground-result data-playground-latency="stt">{{ voice_settings.asr_provider }}</output>
     </section>
 
     <section id="voice-model-playground" class="voice-playground" data-model-playground data-endpoint="/api/voice/playground/model">

@@ -5,7 +5,6 @@ import traceback
 from pathlib import Path
 from typing import Any
 
-from .anythingllm import AnythingLLMError, sync_recording_to_anythingllm
 from .audio import normalize_audio
 from .config import Settings
 from .database import Database
@@ -92,8 +91,6 @@ class PipelineProcessor:
                     self.db.update_recording(recording_id, status="queued", error=None)
                 else:
                     self.db.update_recording(recording_id, status="done", error=None)
-                    if step == "summarize":
-                        self._sync_anythingllm_after_summary(recording_id)
         except Exception as exc:
             error = "".join(traceback.format_exception_only(type(exc), exc)).strip()
             failed_job = self.db.fail_job(job["id"], error)
@@ -301,17 +298,6 @@ class PipelineProcessor:
             output_ref=f"recording:{recording_id}",
             latency_ms=_elapsed_ms(started),
         )
-
-    def _sync_anythingllm_after_summary(self, recording_id: str) -> None:
-        if not self.settings.anythingllm_auto_sync:
-            return
-        try:
-            sync_recording_to_anythingllm(self.db, recording_id, self.settings)
-        except (AnythingLLMError, ValueError) as exc:
-            self.db.update_recording(
-                recording_id,
-                error=f"AnythingLLM auto-sync failed: {str(exc)[:500]}",
-            )
 
 
 def _elapsed_ms(started: float) -> int:

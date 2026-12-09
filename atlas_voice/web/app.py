@@ -11,7 +11,7 @@ import subprocess
 import threading
 import time
 import uuid
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager, nullcontext, suppress
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -34,18 +34,13 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from atlas_voice.assistant_config import load_assistant_config
-from atlas_voice.anythingllm import (
-    AnythingLLMConfigError,
-    AnythingLLMError,
-    sync_recording_to_anythingllm,
-)
 from atlas_voice.config import Settings, dotenv_path
 from atlas_voice.database import Database, row_to_dict
 from atlas_voice.exporter import export_payload, export_recording
+from atlas_voice.live_transcription import LiveTranscription
 from atlas_voice.merge import format_seconds
 from atlas_voice.pipeline import PipelineProcessor
 from atlas_voice.privacy import privacy_summary
-from atlas_voice.retrieval import build_focused_recording_context
 from atlas_voice.profile_settings import (
     settings_for_pipeline,
     settings_for_profile,
@@ -63,11 +58,14 @@ from atlas_voice.realtime import (
     is_false_history_access_refusal,
     is_tts_sidecar_provider,
     normalize_tts_provider,
+    stream_chat_reply,
     synthesize_with_espeak_ng,
     synthesize_with_piper,
     synthesize_with_tts_sidecar,
     transcribe_realtime_audio,
 )
+from atlas_voice.retrieval import build_focused_recording_context
+from atlas_voice.speech_stream import SpeechStream
 from atlas_voice.status import assistant_health as collect_assistant_health
 from atlas_voice.status import runtime_status as collect_runtime_status
 from atlas_voice.storage import safe_filename
@@ -88,7 +86,6 @@ from atlas_voice.web_search import (
     search_web,
     web_search_requested,
 )
-
 
 settings = Settings.from_env()
 assistant_config = load_assistant_config(settings.assistant_config_path)
@@ -285,7 +282,7 @@ def runtime_info(current_settings: Settings) -> dict[str, Any]:
             for profile in quality_profiles(current_settings).values()
         ],
         "assistant_mode_options": ASSISTANT_MODE_OPTIONS,
-        "summary_llm_model_value": _summary_llm_profile_value("model", "qwen-27b-instruct"),
+        "summary_llm_model_value": settings_for_pipeline(settings, assistant_config).llm_model,
         "summary_llm_base_url_value": _summary_llm_profile_value("base_url", settings.llm_base_url),
     }
 
@@ -298,6 +295,8 @@ def _summary_llm_profile_value(key: str, default: str) -> str:
 
 def _effective_asr_model(current_settings: Settings) -> str:
     provider = current_settings.asr_provider
+    if provider == "local-http":
+        return "voice service"
     if provider == "whisperx":
         return current_settings.whisperx_model
     if current_settings.asr_model:
@@ -485,20 +484,6 @@ def _assistant_mode_message(status: str | None) -> str | None:
     return "Private mode is on. The background microphone is off."
 
 
-def _anythingllm_message(status: str | None, error: str | None) -> dict[str, str] | None:
-    if status == "synced":
-        return {"kind": "ok", "text": "Synced to AnythingLLM."}
-    if status == "not_configured":
-        return {
-            "kind": "error",
-            "text": "AnythingLLM sync is not configured. Set the API key and workspace slug.",
-        }
-    if status == "error":
-        safe_error = (error or "request failed").replace("\n", " ").replace("\r", " ")[:240]
-        return {"kind": "error", "text": f"AnythingLLM sync failed: {safe_error}"}
-    return None
-
-
 def job_views(rows: list[Any]) -> list[dict[str, Any]]:
     return [_job_view(dict(row)) for row in rows]
 
@@ -646,7 +631,7 @@ def dashboard(
         "index.html",
         {
             "selected_recording": _selected_recording_view(recording),
-            "runtime": runtime_info(voice_runtime_settings),
+            "runtime": runtime_info(settings),
             "status": voice_status,
             "assistant_enabled": voice_runtime_settings.assistant_enabled,
             "sessions": _voice_session_views(
@@ -670,7 +655,7 @@ def voice_console(request: Request, prompt: str | None = None) -> Response:
         request,
         "voice.html",
         {
-            "runtime": runtime_info(voice_runtime_settings),
+            "runtime": runtime_info(settings),
             "status": status,
             "assistant_enabled": voice_runtime_settings.assistant_enabled,
             "sessions": sessions,
@@ -932,6 +917,7 @@ def _voice_settings_view(current_settings: Settings | None = None) -> dict[str, 
         "websocket_path": "/v1/realtime",
         "sample_rate": current_settings.realtime_audio_sample_rate,
         "channels": current_settings.realtime_audio_channels,
+        "asr_provider": current_settings.asr_provider,
         "tts_provider": tts_provider,
         "tts_model": _public_realtime_model_name(
             _realtime_tts_model(tts_provider, current_settings),
@@ -1066,7 +1052,7 @@ async def api_voice_playground_stt(file: UploadFile = File(...)) -> JSONResponse
     model = _effective_asr_model(current_settings)
     started = time.perf_counter()
     try:
-        text, audio_path = transcribe_realtime_audio(audio, current_settings, output_dir)
+        text, audio_path = await asyncio.to_thread(transcribe_realtime_audio, audio, current_settings, output_dir)
     except Exception as exc:  # noqa: BLE001 - playground errors should surface cleanly.
         latency_ms = int((time.perf_counter() - started) * 1000)
         db.log_model_run(
@@ -1391,7 +1377,6 @@ def recordings_library(
         **count_payload["folders"],
     }
 
-    voice_runtime_settings = _direct_voice_settings()
     return templates.TemplateResponse(
         request,
         "recordings.html",
@@ -1404,7 +1389,7 @@ def recordings_library(
             "total_recordings": total_recordings,
             "current_page": current_page,
             "total_pages": total_pages,
-            "runtime": runtime_info(voice_runtime_settings),
+            "runtime": runtime_info(settings),
         },
     )
 
@@ -1470,8 +1455,6 @@ def rename_recording(
 def recording_detail(
     request: Request,
     recording_id: str,
-    anythingllm: str | None = None,
-    anythingllm_error: str | None = None,
 ) -> Response:
     recording = row_to_dict(db.get_recording(recording_id))
     if recording is None:
@@ -1557,30 +1540,8 @@ def recording_detail(
             "preferred_template_id": selected_template_id,
             "preferred_template": preferred_template.to_dict() if preferred_template else None,
             "folders": folders,
-            "anythingllm_workspace_slug": settings.anythingllm_workspace_slug,
-            "anythingllm_message": _anythingllm_message(anythingllm, anythingllm_error),
         },
     )
-
-
-@app.post("/recordings/{recording_id}/sync-anythingllm")
-def sync_anythingllm(recording_id: str) -> Response:
-    if db.get_recording(recording_id) is None:
-        raise HTTPException(status_code=404, detail="Recording not found")
-    try:
-        sync_recording_to_anythingllm(db, recording_id, settings)
-    except AnythingLLMConfigError:
-        return RedirectResponse(
-            f"/recordings/{recording_id}?anythingllm=not_configured",
-            status_code=303,
-        )
-    except (ValueError, AnythingLLMError) as exc:
-        message = quote(str(exc)[:240])
-        return RedirectResponse(
-            f"/recordings/{recording_id}?anythingllm=error&anythingllm_error={message}",
-            status_code=303,
-        )
-    return RedirectResponse(f"/recordings/{recording_id}?anythingllm=synced", status_code=303)
 
 
 @app.post("/recordings/{recording_id}/retry")
@@ -1843,12 +1804,24 @@ def normalized_audio(recording_id: str) -> FileResponse:
     return FileResponse(path, media_type="audio/wav", filename=f"{recording_id}.wav")
 
 
+@app.post("/api/realtime/connect")
+def realtime_connect() -> JSONResponse:
+    """Let a local client open the same conversation socket as the browser."""
+    if not settings.assistant_enabled:
+        raise HTTPException(status_code=403, detail="Set ATLAS_ASSISTANT_ENABLED=true")
+    return JSONResponse(
+        {"websocket_path": "/v1/realtime", "token": _REALTIME_ACCESS_TOKEN},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @app.websocket("/v1/realtime")
 async def realtime_websocket(websocket: WebSocket) -> None:
     if not _realtime_websocket_authorized(websocket):
         await websocket.close(code=1008)
         return
-    await websocket.accept()
+    protocols = websocket.scope.get("subprotocols", [])
+    await websocket.accept(subprotocol="atlas.realtime.v1" if "atlas.realtime.v1" in protocols else None)
     if not settings.assistant_enabled:
         await _send_realtime_error(
             websocket,
@@ -1876,6 +1849,8 @@ async def realtime_websocket(websocket: WebSocket) -> None:
         sample_rate=realtime_settings.realtime_audio_sample_rate,
         channels=realtime_settings.realtime_audio_channels,
     )
+    live_asr: LiveTranscription | None = None
+    pcm_output = False
     active_response_task: asyncio.Task[None] | None = None
     conversation_history: list[dict[str, str]] = []
     source_scope = ""
@@ -1922,65 +1897,52 @@ async def realtime_websocket(websocket: WebSocket) -> None:
         return True
 
     async def commit_audio_buffer(event: dict[str, Any], *, event_type: str) -> None:
-        nonlocal active_response_task
-        committed, committed_media_type = state.commit_audio_with_media_type()
-        await _send_realtime_event(
-            websocket,
-            "input_audio_buffer.committed",
-            byte_count=len(committed),
-        )
-        text = extract_text_input(event)
-        source_provider = realtime_settings.asr_provider if committed else "text"
-        if not text:
-            text = state.pop_streaming_transcript()
-            if text:
-                source_provider = "streaming_stt"
-        if not text and committed:
-            try:
-                text, _audio_path = await asyncio.to_thread(
-                    transcribe_realtime_audio,
-                    committed,
-                    realtime_settings,
-                    _realtime_artifact_dir(session_id, realtime_settings),
-                    sample_rate=state.sample_rate,
-                    channels=state.channels,
-                    media_type=event.get("media_type")
-                    or event.get("mime_type")
-                    or committed_media_type,
-                )
-            except Exception as exc:  # noqa: BLE001 - send realtime errors to client.
-                await _send_realtime_error(
-                    websocket,
-                    f"Audio transcription failed: {_safe_realtime_error(exc)}",
-                    event_type=event_type,
-                )
-                return
-        if not text:
-            await _send_realtime_error(
-                websocket,
-                "input_audio_buffer.commit requires audio or transcript text",
-                event_type=event_type,
-            )
-            return
+        nonlocal active_response_task, live_asr
+        committed_at = time.monotonic()
+        audio, stored_type = state.commit_audio_with_media_type()
+        transcript = state.pop_streaming_transcript()
+        text = extract_text_input(event) or transcript
+        media_type = event.get("media_type") or event.get("mime_type") or stored_type
+        recognizer, live_asr = live_asr, None
+        sample_rate, channels = state.sample_rate, state.channels
+        await _send_realtime_event(websocket, "input_audio_buffer.committed", byte_count=len(audio))
         await cancel_active_response("barge_in")
-        active_response_task = asyncio.create_task(
-            _handle_realtime_user_text(
-                websocket,
-                session_id=session_id,
-                text=text,
-                source_provider=source_provider,
-                transcript_prefix="conversation.item.input_audio_transcription",
-                instructions=instructions,
-                conversation_history=conversation_history,
-                tts_provider=tts_provider,
-                state=state,
-                current_settings=realtime_settings,
-                voice_profile_id=selected_voice_profile.id,
-                context_budget_chars=selected_voice_profile.context_budget_chars,
-                source_scope=source_scope,
-                recording_id=selected_recording_id,
+
+        async def answer() -> None:
+            recognized = text
+            provider = "streaming_stt" if transcript else realtime_settings.asr_provider if audio else "text"
+            try:
+                if recognizer is not None and not recognized:
+                    recognized = await recognizer.finish()
+                    if recognized:
+                        provider = "streaming_stt"
+                if not recognized and audio:
+                    recognized, _ = await asyncio.to_thread(
+                        transcribe_realtime_audio, audio, realtime_settings,
+                        _realtime_artifact_dir(session_id, realtime_settings),
+                        sample_rate=sample_rate, channels=channels, media_type=media_type,
+                    )
+            except Exception as exc:
+                await _send_realtime_error(websocket, f"Audio transcription failed: {_safe_realtime_error(exc)}",
+                                           event_type=event_type)
+                return
+            finally:
+                if recognizer is not None:
+                    await recognizer.close()
+            if not recognized:
+                await _send_realtime_error(websocket, "input_audio_buffer.commit requires audio or transcript text",
+                                           event_type=event_type)
+                return
+            await _handle_realtime_user_text(
+                websocket, session_id=session_id, text=recognized, source_provider=provider,
+                committed_at=committed_at, transcript_prefix="conversation.item.input_audio_transcription",
+                instructions=instructions, conversation_history=conversation_history,
+                tts_provider=tts_provider, pcm_output=pcm_output, state=state, current_settings=realtime_settings,
+                voice_profile_id=selected_voice_profile.id, context_budget_chars=selected_voice_profile.context_budget_chars,
+                source_scope=source_scope, recording_id=selected_recording_id,
             )
-        )
+
+        active_response_task = asyncio.create_task(answer())
 
     try:
         while True:
@@ -2039,6 +2001,14 @@ async def realtime_websocket(websocket: WebSocket) -> None:
                     realtime_settings = next_realtime_settings
                     tts_provider = _realtime_tts_provider(realtime_settings)
                 instructions = _updated_realtime_instructions(event, instructions)
+                session_options = event.get("session")
+                options = session_options if isinstance(session_options, dict) else event
+                requested_format = options.get("output_audio_format")
+                if requested_format is not None:
+                    if requested_format not in ("pcm16", "wav"):
+                        await _send_realtime_error(websocket, "Select pcm16 or wav for output audio")
+                        continue
+                    pcm_output = requested_format == "pcm16" and realtime_settings.tts_stream_pcm
                 state.update_audio_format(event)
                 await _send_realtime_event(
                     websocket,
@@ -2049,6 +2019,10 @@ async def realtime_websocket(websocket: WebSocket) -> None:
                         "voice_profile": selected_voice_profile.id,
                         "model_tier": selected_voice_profile.id,
                         "context_budget_chars": selected_voice_profile.context_budget_chars,
+                        "output_audio_format": (
+                            "pcm16" if pcm_output and tts_provider == "local-http"
+                            else "wav" if _tts_outputs_audio(tts_provider) else "none"
+                        ),
                         "instructions": instructions,
                         "source_context": source_scope,
                         "recording_id": selected_recording_id,
@@ -2074,6 +2048,15 @@ async def realtime_websocket(websocket: WebSocket) -> None:
                 )
                 if vad.analyzed and not state.vad_speech_started:
                     state.retain_recent_pcm(max(realtime_settings.realtime_vad_min_speech_ms, 500))
+                if live_asr is not None:
+                    live_asr.append(audio_payload)
+                elif (
+                    realtime_settings.streaming_asr_url and state.channels == 1
+                    and (vad.speech_started or not realtime_settings.realtime_vad_enabled)
+                    and state.audio_media_type in (None, "audio/pcm", "audio/raw")
+                ):
+                    live_asr = LiveTranscription(realtime_settings.streaming_asr_url, state.sample_rate)
+                    live_asr.append(state.audio_snapshot())
                 await _send_realtime_event(
                     websocket,
                     "input_audio_buffer.appended",
@@ -2114,6 +2097,9 @@ async def realtime_websocket(websocket: WebSocket) -> None:
                 continue
 
             if event_type == "input_audio_buffer.clear":
+                if live_asr is not None:
+                    await live_asr.close()
+                    live_asr = None
                 state.clear_audio()
                 await _send_realtime_event(websocket, "input_audio_buffer.cleared")
                 continue
@@ -2126,6 +2112,9 @@ async def realtime_websocket(websocket: WebSocket) -> None:
                 if active_response_task and not active_response_task.done():
                     await cancel_active_response(str(event.get("reason") or "client_cancelled"))
                 else:
+                    if live_asr is not None:
+                        await live_asr.close()
+                        live_asr = None
                     await _handle_realtime_interrupt(websocket, state=state, event=event)
                 continue
 
@@ -2176,6 +2165,7 @@ async def realtime_websocket(websocket: WebSocket) -> None:
                         instructions=instructions,
                         conversation_history=conversation_history,
                         tts_provider=tts_provider,
+                        pcm_output=pcm_output,
                         state=state,
                         current_settings=realtime_settings,
                         voice_profile_id=selected_voice_profile.id,
@@ -2215,6 +2205,7 @@ async def realtime_websocket(websocket: WebSocket) -> None:
                         instructions=instructions,
                         conversation_history=conversation_history,
                         tts_provider=tts_provider,
+                        pcm_output=pcm_output,
                         state=state,
                         current_settings=realtime_settings,
                         voice_profile_id=selected_voice_profile.id,
@@ -2233,6 +2224,8 @@ async def realtime_websocket(websocket: WebSocket) -> None:
     except WebSocketDisconnect:
         pass
     finally:
+        if live_asr is not None:
+            await live_asr.close()
         if active_response_task and not active_response_task.done():
             active_response_task.cancel()
             with suppress(asyncio.CancelledError):
@@ -2315,7 +2308,10 @@ async def _handle_realtime_user_text(
     context_budget_chars: int,
     source_scope: str | None = None,
     recording_id: str | None = None,
+    committed_at: float | None = None,
+    pcm_output: bool = False,
 ) -> None:
+    turn_start = committed_at if committed_at is not None else time.monotonic()
     utterance_id = db.add_utterance(
         session_id=session_id,
         text=text,
@@ -2350,10 +2346,28 @@ async def _handle_realtime_user_text(
         for item in conversation_history
         if item.get("role") == "user" and item.get("content")
     )[-2:]
+    history_before_turn = list(conversation_history)
+    conversation_history.append({"role": "user", "content": text})
+    del conversation_history[:-MAX_REALTIME_HISTORY_MESSAGES]
     retrieval: RealtimeRetrieval | None = None
     stream_cancelled = threading.Event()
     streamed_text = False
     event_loop = asyncio.get_running_loop()
+
+    async def emit(event: str, **payload: Any) -> None:
+        await _send_realtime_event(websocket, event, response_id=response_id, **payload)
+
+    speech = None
+    if tts_provider == "local-http":
+        audio_file = _realtime_artifact_dir(session_id, current_settings) / f"{response_id}.wav"
+        speech = SpeechStream(current_settings, audio_file, turn_start, emit, pcm=pcm_output)
+
+    async def deliver_text(delta: str) -> None:
+        nonlocal streamed_text
+        streamed_text = True
+        await emit("response.text.delta", delta=delta)
+        if speech is not None:
+            speech.feed(delta)
 
     def emit_text_delta(delta: str) -> None:
         nonlocal streamed_text
@@ -2362,12 +2376,7 @@ async def _handle_realtime_user_text(
         if not delta:
             return
         delivery = asyncio.run_coroutine_threadsafe(
-            _send_realtime_event(
-                websocket,
-                "response.text.delta",
-                response_id=response_id,
-                delta=delta,
-            ),
+            deliver_text(delta),
             event_loop,
         )
         delivery.result()
@@ -2375,262 +2384,281 @@ async def _handle_realtime_user_text(
             raise _RealtimeStreamCancelled
         streamed_text = True
 
-    try:
-        retrieve_local, retrieve_web = _realtime_retrieval_plan(
-            text,
-            source_scope,
-            current_settings,
-            recording_id=recording_id,
-        )
-        if retrieve_local or retrieve_web:
-            await _send_realtime_event(
-                websocket,
-                "response.retrieval.started",
-                response_id=response_id,
-                local=retrieve_local,
-                web=retrieve_web,
-                recording_id=recording_id,
-            )
-            retrieval = await _build_realtime_retrieval(
+    async with speech if speech is not None else nullcontext():
+        try:
+            retrieve_local, retrieve_web = _realtime_retrieval_plan(
                 text,
-                source_scope=source_scope,
-                current_session_id=session_id,
-                current_settings=current_settings,
-                retrieve_local=retrieve_local,
-                retrieve_web=retrieve_web,
-                recent_user_turns=recent_user_turns,
-                max_chars=context_budget_chars,
+                source_scope,
+                current_settings,
                 recording_id=recording_id,
             )
-            await _send_realtime_event(
-                websocket,
-                "response.retrieval.done",
-                response_id=response_id,
-                latency_ms=retrieval.latency_ms,
-                local_hit_count=retrieval.local_hit_count,
-                web_result_count=len(retrieval.web.results) if retrieval.web else 0,
-                web_latency_ms=retrieval.web.latency_ms if retrieval.web else None,
-                web_cached=retrieval.web.cached if retrieval.web else False,
-                web_error=retrieval.web.error if retrieval.web else None,
-                recording_id=recording_id,
-                sources=[
-                    result.to_public_dict()
-                    for result in (retrieval.web.results if retrieval.web else ())
-                ],
-            )
-            if retrieval.web is not None:
-                db.log_model_run(
-                    provider=f"web:{retrieval.web.provider}",
-                    model="search",
-                    task="web_search",
-                    input_ref=f"utterance:{utterance_id}",
-                    latency_ms=retrieval.web.latency_ms,
-                    error=retrieval.web.error,
+            if retrieve_local or retrieve_web:
+                await _send_realtime_event(
+                    websocket,
+                    "response.retrieval.started",
+                    response_id=response_id,
+                    local=retrieve_local,
+                    web=retrieve_web,
+                    recording_id=recording_id,
                 )
-        reply_options: dict[str, Any] = {
-            "instructions": instructions,
-            "history": conversation_history,
-        }
-        if retrieval and retrieval.context:
-            reply_options["retrieval_context"] = retrieval.context
+                retrieval = await _build_realtime_retrieval(
+                    text,
+                    source_scope=source_scope,
+                    current_session_id=session_id,
+                    current_settings=current_settings,
+                    retrieve_local=retrieve_local,
+                    retrieve_web=retrieve_web,
+                    recent_user_turns=recent_user_turns,
+                    max_chars=context_budget_chars,
+                    recording_id=recording_id,
+                )
+                await _send_realtime_event(
+                    websocket,
+                    "response.retrieval.done",
+                    response_id=response_id,
+                    latency_ms=retrieval.latency_ms,
+                    local_hit_count=retrieval.local_hit_count,
+                    web_result_count=len(retrieval.web.results) if retrieval.web else 0,
+                    web_latency_ms=retrieval.web.latency_ms if retrieval.web else None,
+                    web_cached=retrieval.web.cached if retrieval.web else False,
+                    web_error=retrieval.web.error if retrieval.web else None,
+                    recording_id=recording_id,
+                    sources=[
+                        result.to_public_dict()
+                        for result in (retrieval.web.results if retrieval.web else ())
+                    ],
+                )
+                if retrieval.web is not None:
+                    db.log_model_run(
+                        provider=f"web:{retrieval.web.provider}",
+                        model="search",
+                        task="web_search",
+                        input_ref=f"utterance:{utterance_id}",
+                        latency_ms=retrieval.web.latency_ms,
+                        error=retrieval.web.error,
+                    )
+            reply_options: dict[str, Any] = {
+                "instructions": instructions,
+                "history": history_before_turn,
+            }
+            if retrieval and retrieval.context:
+                reply_options["retrieval_context"] = retrieval.context
 
-        def generate_reply() -> Any:
+            def generate_reply() -> Any:
+                try:
+                    return generate_realtime_reply(
+                        text,
+                        current_settings,
+                        on_text_delta=emit_text_delta,
+                        **reply_options,
+                    )
+                except TypeError as exc:
+                    error_message = str(exc)
+                    if (
+                        "on_text_delta" not in error_message
+                        or "unexpected keyword" not in error_message
+                    ):
+                        raise
+                    return generate_realtime_reply(
+                        text,
+                        current_settings,
+                        **reply_options,
+                    )
+
             try:
-                return generate_realtime_reply(
-                    text,
-                    current_settings,
-                    on_text_delta=emit_text_delta,
-                    **reply_options,
-                )
-            except TypeError as exc:
-                error_message = str(exc)
-                if (
-                    "on_text_delta" not in error_message
-                    or "unexpected keyword" not in error_message
-                ):
-                    raise
-                return generate_realtime_reply(
-                    text,
-                    current_settings,
-                    **reply_options,
-                )
-
-        try:
-            reply = await asyncio.to_thread(generate_reply)
-        except asyncio.CancelledError:
-            stream_cancelled.set()
-            raise
-        except _RealtimeStreamCancelled as exc:
-            stream_cancelled.set()
-            raise asyncio.CancelledError from exc
-    except Exception as exc:  # noqa: BLE001 - send realtime errors to client.
-        db.log_model_run(
-            provider=provider,
-            model=requested_model,
-            task="realtime_chat",
-            input_ref=f"utterance:{utterance_id}",
-            error=f"{type(exc).__name__}: {exc}",
-        )
-        await _send_realtime_event(
-            websocket,
-            "response.failed",
-            response={"id": response_id, "status": "failed"},
-            error={"message": _safe_realtime_error(exc)},
-        )
-        state.complete_response()
-        return
-
-    served_model = _safe_realtime_model_name(reply.served_model)
-    attributed_model = served_model or requested_model
-
-    conversation_history.extend(
-        [
-            {"role": "user", "content": text},
-            {"role": "assistant", "content": reply.text},
-        ]
-    )
-    if len(conversation_history) > MAX_REALTIME_HISTORY_MESSAGES:
-        del conversation_history[:-MAX_REALTIME_HISTORY_MESSAGES]
-
-    if not streamed_text:
-        for delta in chunk_text(reply.text):
-            await _send_realtime_event(
-                websocket,
-                "response.text.delta",
-                response_id=response_id,
-                delta=delta,
-            )
-    await _send_realtime_event(
-        websocket,
-        "response.text.done",
-        response_id=response_id,
-        text=reply.text,
-    )
-
-    tool_calls = await _emit_realtime_tool_calls(
-        websocket,
-        response_id=response_id,
-        tool_calls=reply.tool_calls,
-    )
-
-    audio_path: str | None = None
-    if _tts_outputs_audio(tts_provider):
-        await _send_realtime_event(
-            websocket,
-            "response.audio.started",
-            response_id=response_id,
-            provider=tts_provider,
-            model=_public_realtime_model_name(
-                _realtime_tts_model(tts_provider, current_settings),
-                fallback=tts_provider,
-            ),
-        )
-        try:
-            if tts_provider == "piper":
-                audio = await asyncio.to_thread(
-                    synthesize_with_piper,
-                    reply.text,
-                    current_settings,
-                    _realtime_artifact_dir(session_id, current_settings),
-                )
-            elif tts_provider == "espeak-ng":
-                audio = await asyncio.to_thread(
-                    synthesize_with_espeak_ng,
-                    reply.text,
-                    current_settings,
-                    _realtime_artifact_dir(session_id, current_settings),
-                )
-            else:
-                audio = await asyncio.to_thread(
-                    synthesize_with_tts_sidecar,
-                    reply.text,
-                    current_settings,
-                    _realtime_artifact_dir(session_id, current_settings),
-                )
-            audio_path = str(audio.path)
+                if current_settings.torch_base_url and not current_settings.stub_mode:
+                    reply = await stream_chat_reply(text, current_settings, deliver_text, **reply_options)
+                else:
+                    reply = await asyncio.to_thread(generate_reply)
+            except asyncio.CancelledError:
+                stream_cancelled.set()
+                raise
+            except _RealtimeStreamCancelled as exc:
+                stream_cancelled.set()
+                raise asyncio.CancelledError from exc
+        except Exception as exc:  # noqa: BLE001 - send realtime errors to client.
             db.log_model_run(
-                provider=tts_provider,
-                model=_realtime_tts_model(tts_provider, current_settings),
-                task="realtime_tts",
-                input_ref=f"response:{response_id}",
-                output_ref=audio_path,
-                latency_ms=audio.latency_ms,
-            )
-            await _send_realtime_event(
-                websocket,
-                "response.audio.delta",
-                response_id=response_id,
-                delta=audio_delta_payload(audio.payload),
-                media_type=audio.media_type,
-            )
-            await _send_realtime_event(
-                websocket,
-                "response.audio.done",
-                response_id=response_id,
-                audio_path=audio_path,
-                latency_ms=audio.latency_ms,
-                media_type=audio.media_type,
-            )
-        except Exception as exc:  # noqa: BLE001 - TTS failure should not drop text response.
-            db.log_model_run(
-                provider=tts_provider,
-                model=_realtime_tts_model(tts_provider, current_settings),
-                task="realtime_tts",
-                input_ref=f"response:{response_id}",
+                provider=provider,
+                model=requested_model,
+                task="realtime_chat",
+                input_ref=f"utterance:{utterance_id}",
                 error=f"{type(exc).__name__}: {exc}",
             )
             await _send_realtime_event(
                 websocket,
-                "response.audio.failed",
-                response_id=response_id,
+                "response.failed",
+                response={"id": response_id, "status": "failed"},
                 error={"message": _safe_realtime_error(exc)},
             )
-    else:
+            state.complete_response()
+            return
+
+        served_model = _safe_realtime_model_name(reply.served_model)
+        attributed_model = served_model or requested_model
+
+        conversation_history.append({"role": "assistant", "content": reply.text})
+        if len(conversation_history) > MAX_REALTIME_HISTORY_MESSAGES:
+            del conversation_history[:-MAX_REALTIME_HISTORY_MESSAGES]
+
+        if not streamed_text:
+            for delta in chunk_text(reply.text):
+                await _send_realtime_event(
+                    websocket,
+                    "response.text.delta",
+                    response_id=response_id,
+                    delta=delta,
+                )
         await _send_realtime_event(
             websocket,
-            "response.audio.done",
+            "response.text.done",
             response_id=response_id,
-            status="skipped",
+            text=reply.text,
         )
 
-    turn_id = db.add_assistant_turn(
-        session_id=session_id,
-        user_utterance_id=utterance_id,
-        text=reply.text,
-        audio_path=audio_path,
-        model=attributed_model,
-        latency_ms=reply.latency_ms,
-        tool_calls=tool_calls,
-    )
-    db.log_model_run(
-        provider=provider,
-        model=attributed_model,
-        task="realtime_chat",
-        input_ref=f"utterance:{utterance_id}",
-        output_ref=f"assistant_turn:{turn_id}",
-        latency_ms=reply.latency_ms,
-        tokens_in=reply.tokens_in,
-        tokens_out=reply.tokens_out,
-    )
-    await _send_realtime_event(
-        websocket,
-        "response.done",
-        response={
-            "id": response_id,
-            "status": "completed",
-            "model": attributed_model,
-            "requested_model": requested_model,
-            "served_model": served_model,
-            "ttft_ms": reply.ttft_ms,
-            "tokens_per_second": reply.tokens_per_second,
-            "voice_profile": voice_profile_id,
-            "model_tier": voice_profile_id,
-            "output": [{"type": "message", "text": reply.text}],
-            "turn_id": turn_id,
-            "latency_ms": reply.latency_ms,
-        },
-    )
-    state.complete_response()
+        tool_calls = await _emit_realtime_tool_calls(
+            websocket,
+            response_id=response_id,
+            tool_calls=reply.tool_calls,
+        )
+
+        audio_path: str | None = None
+        if speech is not None:
+            if not streamed_text:
+                speech.feed(reply.text)
+            try:
+                completed_file = await speech.finish()
+                if completed_file:
+                    audio_path = str(completed_file)
+                    db.log_model_run(
+                        provider=tts_provider, model=current_settings.tts_model, task="realtime_tts",
+                        input_ref=f"response:{response_id}", output_ref=audio_path,
+                        latency_ms=speech.synthesis_ms,
+                    )
+                await emit("response.audio.done", audio_path=audio_path, media_type=speech.media_type,
+                           latency_ms=speech.synthesis_ms, first_audio_ms=speech.first_audio_ms)
+            except Exception as exc:
+                db.log_model_run(provider=tts_provider, model=current_settings.tts_model,
+                                 task="realtime_tts", input_ref=f"response:{response_id}",
+                                 error=f"{type(exc).__name__}: {exc}")
+                await emit("response.audio.failed", error={"message": _safe_realtime_error(exc)})
+        elif _tts_outputs_audio(tts_provider):
+            await _send_realtime_event(
+                websocket,
+                "response.audio.started",
+                response_id=response_id,
+                provider=tts_provider,
+                model=_public_realtime_model_name(
+                    _realtime_tts_model(tts_provider, current_settings),
+                    fallback=tts_provider,
+                ),
+            )
+            try:
+                if tts_provider == "piper":
+                    audio = await asyncio.to_thread(
+                        synthesize_with_piper,
+                        reply.text,
+                        current_settings,
+                        _realtime_artifact_dir(session_id, current_settings),
+                    )
+                elif tts_provider == "espeak-ng":
+                    audio = await asyncio.to_thread(
+                        synthesize_with_espeak_ng,
+                        reply.text,
+                        current_settings,
+                        _realtime_artifact_dir(session_id, current_settings),
+                    )
+                else:
+                    audio = await asyncio.to_thread(
+                        synthesize_with_tts_sidecar,
+                        reply.text,
+                        current_settings,
+                        _realtime_artifact_dir(session_id, current_settings),
+                    )
+                audio_path = str(audio.path)
+                db.log_model_run(
+                    provider=tts_provider,
+                    model=_realtime_tts_model(tts_provider, current_settings),
+                    task="realtime_tts",
+                    input_ref=f"response:{response_id}",
+                    output_ref=audio_path,
+                    latency_ms=audio.latency_ms,
+                )
+                await _send_realtime_event(
+                    websocket,
+                    "response.audio.delta",
+                    response_id=response_id,
+                    delta=audio_delta_payload(audio.payload),
+                    media_type=audio.media_type,
+                )
+                await _send_realtime_event(
+                    websocket,
+                    "response.audio.done",
+                    response_id=response_id,
+                    audio_path=audio_path,
+                    latency_ms=audio.latency_ms,
+                    media_type=audio.media_type,
+                )
+            except Exception as exc:  # noqa: BLE001 - TTS failure should not drop text response.
+                db.log_model_run(
+                    provider=tts_provider,
+                    model=_realtime_tts_model(tts_provider, current_settings),
+                    task="realtime_tts",
+                    input_ref=f"response:{response_id}",
+                    error=f"{type(exc).__name__}: {exc}",
+                )
+                await _send_realtime_event(
+                    websocket,
+                    "response.audio.failed",
+                    response_id=response_id,
+                    error={"message": _safe_realtime_error(exc)},
+                )
+        else:
+            await _send_realtime_event(
+                websocket,
+                "response.audio.done",
+                response_id=response_id,
+                status="skipped",
+            )
+
+        turn_id = db.add_assistant_turn(
+            session_id=session_id,
+            user_utterance_id=utterance_id,
+            text=reply.text,
+            audio_path=audio_path,
+            model=attributed_model,
+            latency_ms=reply.latency_ms,
+            tool_calls=tool_calls,
+        )
+        db.log_model_run(
+            provider=provider,
+            model=attributed_model,
+            task="realtime_chat",
+            input_ref=f"utterance:{utterance_id}",
+            output_ref=f"assistant_turn:{turn_id}",
+            latency_ms=reply.latency_ms,
+            tokens_in=reply.tokens_in,
+            tokens_out=reply.tokens_out,
+        )
+        await _send_realtime_event(
+            websocket,
+            "response.done",
+            response={
+                "id": response_id,
+                "status": "completed",
+                "model": attributed_model,
+                "requested_model": requested_model,
+                "served_model": served_model,
+                "first_audio_ms": speech.first_audio_ms if speech else None,
+                "ttft_ms": reply.ttft_ms,
+                "tokens_per_second": reply.tokens_per_second,
+                "voice_profile": voice_profile_id,
+                "model_tier": voice_profile_id,
+                "output": [{"type": "message", "text": reply.text}],
+                "turn_id": turn_id,
+                "latency_ms": reply.latency_ms,
+            },
+        )
+        state.complete_response()
 
 
 async def _emit_realtime_tool_calls(
@@ -2792,8 +2820,13 @@ def _normalize_realtime_recording_id(value: object) -> str | None:
 
 
 def _realtime_websocket_authorized(websocket: WebSocket) -> bool:
-    supplied_token = websocket.query_params.get("token") or ""
-    if not secrets.compare_digest(supplied_token, _REALTIME_ACCESS_TOKEN):
+    tokens = [
+        websocket.headers.get("authorization", "").removeprefix("Bearer "),
+        websocket.query_params.get("token") or "",
+    ]
+    tokens.extend(p.removeprefix("atlas.token.") for p in websocket.scope.get("subprotocols", [])
+                  if p.startswith("atlas.token."))
+    if not any(t.isascii() and secrets.compare_digest(t, _REALTIME_ACCESS_TOKEN) for t in tokens):
         return False
     origin = websocket.headers.get("origin")
     if not origin:
@@ -3382,7 +3415,7 @@ def api_status() -> JSONResponse:
 
 @app.get("/api/assistant/health")
 def api_assistant_health() -> JSONResponse:
-    return JSONResponse(collect_assistant_health(settings, db, assistant_config))
+    return JSONResponse(collect_assistant_health(_direct_voice_settings(), db, assistant_config))
 
 
 @app.get("/api/assistant/sessions")

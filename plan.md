@@ -77,7 +77,6 @@ Atlas Voice already has a durable private batch-processing backbone:
 - [x] Worker loop that scans an inbox and processes queued jobs.
 - [x] Provider switches for ASR and diarization.
 - [x] Local OpenAI-compatible LLM summarization.
-- [x] AnythingLLM sync support.
 
 The durable batch pipeline remains unchanged:
 

@@ -155,7 +155,7 @@ class ModelBenchmarkReportTests(unittest.TestCase):
 
             analysis = build_analysis_from_paths(inputs)
 
-        self.assertNotIn(".codex", str(DEFAULT_REPORT_SHELL))
+        self.assertTrue(DEFAULT_REPORT_SHELL.is_relative_to(GENERATOR_SOURCE.parent))
         self.assertTrue(DEFAULT_REPORT_SHELL.is_file())
         self.assertEqual(analysis["generator"]["name"], "atlas_voice.model_benchmark_report")
         self.assertEqual(
