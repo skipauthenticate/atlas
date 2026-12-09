@@ -84,11 +84,6 @@ class ConfigTests(unittest.TestCase):
                 "ATLAS_VOICE_HYPRWHSPR_HEALTH_URL=http://127.0.0.1:9000/health\n"
                 "ATLAS_VOICE_NEMO_SOURCE_LANG=en\n"
                 "ATLAS_VOICE_NEMO_TARGET_LANG=fr\n"
-                "ANYTHINGLLM_BASE_URL=http://127.0.0.1:3001/api/v1\n"
-                "ANYTHINGLLM_API_KEY=test-key\n"
-                "ANYTHINGLLM_WORKSPACE_SLUG=memory\n"
-                "ANYTHINGLLM_TIMEOUT=12.5\n"
-                "ANYTHINGLLM_AUTO_SYNC=true\n"
                 "ATLAS_VOICE_ASSISTANT_CONFIG=./assistant.yaml\n"
                 "ATLAS_VOICE_TTS_PROVIDER=piper\n"
                 "ATLAS_TTS_BASE_URL=http://127.0.0.1:8008/v1/audio/speech\n"
@@ -144,11 +139,6 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(settings.hyprwhspr_health_url, "http://127.0.0.1:9000/health")
         self.assertEqual(settings.nemo_source_lang, "en")
         self.assertEqual(settings.nemo_target_lang, "fr")
-        self.assertEqual(settings.anythingllm_base_url, "http://127.0.0.1:3001/api/v1")
-        self.assertEqual(settings.anythingllm_api_key, "test-key")
-        self.assertEqual(settings.anythingllm_workspace_slug, "memory")
-        self.assertEqual(settings.anythingllm_timeout, 12.5)
-        self.assertTrue(settings.anythingllm_auto_sync)
         self.assertEqual(settings.assistant_config_path, (Path(tmp) / "assistant.yaml").resolve())
         self.assertEqual(settings.tts_provider, "piper")
         self.assertEqual(settings.tts_base_url, "http://127.0.0.1:8008/v1/audio/speech")
@@ -376,7 +366,7 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(reflection.asr_provider, "canary")
         self.assertEqual(reflection.diarization_provider, "none")
 
-    def test_direct_voice_defaults_to_faster_qwen3_tts_when_tts_unset(self) -> None:
+    def test_direct_voice_defaults_to_local_speech_service(self) -> None:
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             with patch.dict(os.environ, {}, clear=True):
@@ -390,11 +380,13 @@ class ConfigTests(unittest.TestCase):
 
         direct = settings_for_profile(settings, config, "direct_voice")
 
-        self.assertEqual(config.profiles["direct_voice"]["tts_provider"], "faster-qwen3-tts")
-        self.assertEqual(direct.tts_provider, "faster-qwen3-tts")
-        self.assertEqual(direct.tts_model, "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice")
-        self.assertEqual(direct.tts_voice, "Aiden")
-        self.assertEqual(direct.tts_base_url, "http://127.0.0.1:8008/v1/audio/speech")
+        self.assertEqual(direct.asr_provider, "local-http")
+        self.assertEqual(direct.tts_provider, "local-http")
+        self.assertEqual(direct.tts_model, "phonon-31m-en")
+        self.assertEqual(direct.tts_voice, "default")
+        self.assertEqual(direct.tts_base_url, "http://127.0.0.1:8091/v1/audio/speech")
+        self.assertEqual(direct.llm_model, "torch")
+        self.assertEqual(direct.llm_base_url, "http://127.0.0.1:8080/v1/chat/completions")
 
     def test_explicit_tts_none_disables_direct_voice_default_tts(self) -> None:
         with TemporaryDirectory() as tmp:
@@ -441,7 +433,7 @@ class ConfigTests(unittest.TestCase):
     def test_qwen_deep_llm_profile_defaults_to_on_demand_roles(self) -> None:
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            with patch.dict(os.environ, {"LLM_MODEL": "qwen-local"}, clear=True):
+            with patch.dict(os.environ, {"LLM_MODEL": "qwen-local", "LLM_BASE_URL": "http://127.0.0.1:8080/v1/chat/completions"}, clear=True):
                 cwd = Path.cwd()
                 try:
                     os.chdir(root)
@@ -463,7 +455,7 @@ class ConfigTests(unittest.TestCase):
     def test_summarization_profile_defaults_to_qwen_27b_on_demand(self) -> None:
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            with patch.dict(os.environ, {"LLM_MODEL": "qwen-local"}, clear=True):
+            with patch.dict(os.environ, {"LLM_MODEL": "qwen-local", "LLM_BASE_URL": "http://127.0.0.1:8080/v1/chat/completions"}, clear=True):
                 cwd = Path.cwd()
                 try:
                     os.chdir(root)
@@ -563,7 +555,7 @@ class ConfigTests(unittest.TestCase):
     def test_smaller_llm_profiles_drive_voice_and_classifier_paths(self) -> None:
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            with patch.dict(os.environ, {"LLM_MODEL": "qwen-local"}, clear=True):
+            with patch.dict(os.environ, {"LLM_MODEL": "qwen-local", "LLM_BASE_URL": "http://127.0.0.1:8080/v1/chat/completions"}, clear=True):
                 cwd = Path.cwd()
                 try:
                     os.chdir(root)

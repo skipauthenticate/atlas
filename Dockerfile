@@ -1,4 +1,4 @@
-ARG APP_BASE_IMAGE=python:3.11-slim
+ARG APP_BASE_IMAGE=python:3.12-slim
 
 FROM ${APP_BASE_IMAGE} AS base
 
@@ -20,7 +20,7 @@ COPY atlas_voice ./atlas_voice
 
 FROM base AS web
 RUN pip install --upgrade pip \
-    && pip install .
+    && pip install ".[vad]"
 
 FROM base AS worker
 RUN pip install --upgrade pip \

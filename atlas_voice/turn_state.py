@@ -6,6 +6,9 @@ from array import array
 from dataclasses import dataclass, field
 from typing import Any
 
+from .config import VAD_MIN_SPEECH_MS, VAD_SILENCE_MS
+from .speech_detection import SileroDetector
+
 
 @dataclass(frozen=True)
 class RealtimeVadResult:
@@ -31,6 +34,8 @@ class RealtimeTurnState:
     _audio_buffer: bytearray = field(default_factory=bytearray)
     _pending_text: str | None = None
     _streaming_transcript: str | None = None
+    detector: SileroDetector | None = None
+    last_response_id: str | None = None
 
     @property
     def buffered_audio_bytes(self) -> int:
@@ -61,6 +66,9 @@ class RealtimeTurnState:
             else:
                 self._audio_buffer.clear()
         return len(self._audio_buffer)
+
+    def audio_snapshot(self) -> bytes:
+        return bytes(self._audio_buffer)
 
     def clear_audio(self) -> None:
         self._audio_buffer.clear()
@@ -100,8 +108,8 @@ class RealtimeTurnState:
         enabled: bool = True,
         media_type: str | None = None,
         energy_threshold: float = 500.0,
-        min_speech_ms: int = 200,
-        silence_duration_ms: int = 600,
+        min_speech_ms: int = VAD_MIN_SPEECH_MS,
+        silence_duration_ms: int = VAD_SILENCE_MS,
     ) -> RealtimeVadResult:
         if not enabled or not payload:
             return RealtimeVadResult(analyzed=False)
@@ -109,6 +117,21 @@ class RealtimeTurnState:
             return RealtimeVadResult(analyzed=False)
         if self.channels != 1:
             return RealtimeVadResult(analyzed=False)
+
+        if self.detector is not None:
+            if not 8000 <= self.sample_rate <= 96000:
+                return RealtimeVadResult(analyzed=False)
+            active, ended = self.detector.feed(payload, self.sample_rate)
+            started = (active or ended) and not self.vad_speech_started
+            if started:
+                self.vad_speech_started = True
+                self.vad_speech_ms = min_speech_ms
+            if ended:
+                self.vad_silence_ms = silence_duration_ms
+            return RealtimeVadResult(
+                analyzed=True, speech_started=started, end_of_turn=ended,
+                speech_ms=self.vad_speech_ms, silence_ms=self.vad_silence_ms,
+            )
 
         samples = array("h")
         sample_bytes = payload[: len(payload) - (len(payload) % 2)]
@@ -146,11 +169,14 @@ class RealtimeTurnState:
         )
 
     def reset_realtime_vad(self) -> None:
+        if self.detector is not None:
+            self.detector.reset()
         self.vad_speech_started = False
         self.vad_speech_ms = 0
         self.vad_silence_ms = 0
 
     def update_audio_format(self, event: dict[str, Any]) -> None:
+        old_format = self.sample_rate, self.channels
         sample_rate = event.get("input_audio_sample_rate") or event.get("sample_rate")
         channels = event.get("channels")
         media_type = event.get("media_type") or event.get("mime_type")
@@ -158,6 +184,8 @@ class RealtimeTurnState:
             self.sample_rate = max(int(sample_rate), 1)
         if channels:
             self.channels = max(int(channels), 1)
+        if self.detector is not None and old_format != (self.sample_rate, self.channels):
+            self.reset_realtime_vad()
         if media_type:
             self.audio_media_type = _clean_media_type(str(media_type))
 
@@ -172,6 +200,7 @@ class RealtimeTurnState:
 
     def begin_response(self, response_id: str) -> None:
         self.active_response_id = response_id
+        self.last_response_id = response_id
         self.response_in_progress = True
         self.cancel_requested = False
 
@@ -193,4 +222,4 @@ def _is_pcm_audio(media_type: str | None) -> bool:
     if not media_type:
         return True
     cleaned = _clean_media_type(str(media_type))
-    return cleaned in {"audio/pcm", "audio/raw", "audio/wav", "audio/x-wav"}
+    return cleaned in {"audio/pcm", "audio/raw"}

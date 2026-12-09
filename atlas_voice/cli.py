@@ -17,7 +17,6 @@ from .ambient import (
     process_microphone_once,
     validate_microphone_asr,
 )
-from .anythingllm import AnythingLLMError, sync_recording_to_anythingllm
 from .assistant_config import AssistantConfigError, load_assistant_config
 from .coaching import (
     generate_daily_coaching_summary,
@@ -88,6 +87,9 @@ def build_parser() -> argparse.ArgumentParser:
         sub = subparsers.add_parser(command, help=f"Docker Compose {command}")
         sub.set_defaults(func=cmd_compose)
 
+    serve = subparsers.add_parser("serve", help="Start the local Atlas web and voice interface")
+    serve.set_defaults(func=cmd_serve)
+
     ingest = subparsers.add_parser("ingest", help="Queue an audio file for processing")
     ingest.add_argument("path", type=Path)
     ingest.set_defaults(func=cmd_ingest)
@@ -100,12 +102,6 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("recording_id")
     export.add_argument("--format", choices=("json", "md", "txt"), default="json")
     export.set_defaults(func=cmd_export)
-
-    sync_anythingllm = subparsers.add_parser(
-        "sync-anythingllm", help="Sync a recording into an AnythingLLM workspace"
-    )
-    sync_anythingllm.add_argument("recording_id")
-    sync_anythingllm.set_defaults(func=cmd_sync_anythingllm)
 
     privacy = subparsers.add_parser("privacy", help="Privacy and local-only checks")
     privacy_subparsers = privacy.add_subparsers(dest="privacy_command", required=True)
@@ -403,10 +399,18 @@ def cmd_setup(args: argparse.Namespace) -> int:
     return subprocess.call([str(script), *args.setup_args])
 
 
+def cmd_serve(_args: argparse.Namespace) -> int:
+    import uvicorn
+
+    settings = Settings.from_env()
+    uvicorn.run("atlas_voice.web.app:app", host=settings.host, port=settings.port)
+    return 0
+
+
 def cmd_compose(args: argparse.Namespace) -> int:
     mapping = {
         "start": ["up", "-d"],
-        "stop": ["down"],
+        "stop": ["--profile", "recordings", "down"],
         "status": ["ps"],
         "logs": ["logs", "-f"],
     }
@@ -441,22 +445,6 @@ def cmd_export(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_sync_anythingllm(args: argparse.Namespace) -> int:
-    settings, db = settings_and_db()
-    try:
-        result = sync_recording_to_anythingllm(db, args.recording_id, settings)
-    except (ValueError, AnythingLLMError) as exc:
-        print(str(exc), file=sys.stderr)
-        return 1
-
-    documents = result.get("documents") or []
-    if documents and documents[0].get("location"):
-        print(f"synced to AnythingLLM: {documents[0]['location']}")
-    else:
-        print("synced to AnythingLLM")
-    return 0
-
-
 def cmd_privacy_status(_args: argparse.Namespace) -> int:
     try:
         _settings, _db, report = _privacy_report("privacy.status")
@@ -482,13 +470,8 @@ def cmd_privacy_audit_egress(_args: argparse.Namespace) -> int:
         return 1
     print("Configured endpoints:")
     print(f"- web: {settings.host}:{settings.port}")
-    print(f"- llm: {settings.llm_base_url}")
-    if (
-        settings.anythingllm_auto_sync
-        or settings.anythingllm_api_key
-        or settings.anythingllm_workspace_slug
-    ):
-        print(f"- anythingllm: {settings.anythingllm_base_url}")
+    print(f"- chat: {settings.llm_base_url}")
+    print(f"- speech: {settings.voice_base_url or settings.tts_base_url}")
     print(f"Local-only status: {report['status']}")
     if report["issues"]:
         for issue in report["issues"]:

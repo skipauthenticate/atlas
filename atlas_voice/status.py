@@ -4,9 +4,12 @@ from pathlib import Path
 import shutil
 from typing import Any
 
+import httpx
+
 from .assistant_config import AssistantConfig
 from .config import Settings
 from .database import Database
+from .model_client import model_client
 from .privacy import privacy_summary
 from .profile_settings import settings_for_profile
 from .realtime import check_tts_sidecar_health, is_tts_sidecar_provider, normalize_tts_provider
@@ -42,6 +45,16 @@ def assistant_health(
 ) -> dict[str, Any]:
     status = runtime_status(settings, db, assistant_config)
     components = {str(item["name"]): dict(item) for item in status["services"]}
+    if settings.assistant_enabled and settings.torch_base_url and not settings.stub_mode:
+        url = f"{settings.torch_base_url}/models"
+        try:
+            with model_client(settings, url, 1.5) as client:
+                response = client.get(url)
+                response.raise_for_status()
+                model = response.json()["data"][0]["id"]
+            components["llm"].update(status="ok", detail=f"Torch is serving {model}")
+        except (ValueError, KeyError, IndexError, TypeError, httpx.HTTPError) as exc:
+            components["llm"].update(status="error", detail=f"Torch model discovery failed: {exc}")
     privacy = dict(status["privacy"])
     components["privacy"] = {
         "name": "privacy",
@@ -232,6 +245,8 @@ def active_models(
 
 
 def _effective_asr_model(settings: Settings) -> str:
+    if settings.asr_provider == "local-http":
+        return "voice service"
     if settings.asr_provider == "whisperx":
         return settings.whisperx_model
     if settings.asr_model:

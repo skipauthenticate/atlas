@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "atlas-voice"
-version = "0.1.0"
-description = "Local-first audio transcription, diarization, summarization, and search."
+version = "0.2.0"
+description = "Local voice conversations and searchable recording notes with Torch."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -28,9 +28,11 @@ dependencies = [
   "jinja2>=3.1",
   "python-multipart>=0.0.9",
   "uvicorn[standard]>=0.30",
+  "websockets>=15,<19",
 ]
 
 [project.optional-dependencies]
+vad = ["numpy>=1.26,<3", "sherpa-onnx==2.0.4", "soxr==1.2.0", "onnxruntime>=1.20,<2", "transformers>=4.46,<5"]
 worker = [
   "whisperx>=3.3",
   "faster-whisper>=1.1",
@@ -53,13 +55,13 @@ atlas-voice = "atlas_voice.cli:main"
 atlas-voice-tts = "atlas_voice.tts_sidecar:main"
 
 [project.urls]
-Homepage = "https://github.com/skipauthenticate/atlas-voice"
-Repository = "https://github.com/skipauthenticate/atlas-voice"
-Issues = "https://github.com/skipauthenticate/atlas-voice/issues"
+Homepage = "https://github.com/skipauthenticate/atlas"
+Repository = "https://github.com/skipauthenticate/atlas"
+Issues = "https://github.com/skipauthenticate/atlas/issues"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["atlas_voice*"]
+include = ["atlas_voice*", "voice"]
 
 [tool.setuptools.package-data]
 atlas_voice = [
@@ -68,8 +70,9 @@ atlas_voice = [
   "web/static/*.css",
   "web/static/*.js",
   "web/static/icons/*",
-
 ]
+voice = ["README.md", "requirements.txt", "kitten-requirements.txt", "streaming-requirements.txt"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py310"

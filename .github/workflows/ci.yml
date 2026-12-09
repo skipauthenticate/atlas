@@ -1,0 +1,17 @@
+name: Atlas tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -e '.[dev,vad]' -r requirements/voice-model-benchmark-report.txt
+      - run: python -m pip install -r voice/requirements.txt -r voice/streaming-requirements.txt
+      - run: python -m pytest -q tests voice/test_service.py
+      - run: node --test tests/pcm_playback.test.mjs
+      - run: scripts/check-open-source-ready.sh

@@ -95,7 +95,6 @@
     </section>
 
     {% if recording.error %}<pre class="error">{{ recording.error }}</pre>{% endif %}
-    {% if anythingllm_message %}<p class="notice{% if anythingllm_message.kind == 'error' %} notice-error{% endif %}">{{ anythingllm_message.text }}</p>{% endif %}
 
     {% if recording.normalized_path %}
       <audio id="recording-audio" class="document-audio" controls preload="metadata" src="/media/recordings/{{ recording.id }}/normalized.wav"></audio>
@@ -283,11 +282,6 @@
         {% endif %}
       </div>
       <div class="document-footer-actions">
-        {% if recording.status != 'duplicate' %}
-          <form action="/recordings/{{ recording.id }}/sync-anythingllm" method="post">
-            <button class="quiet-button" type="submit"{% if not (segment_count or summary) %} disabled{% endif %}>Sync to AnythingLLM</button>
-          </form>
-        {% endif %}
         {% if recording.status == 'failed' %}
           <form action="/recordings/{{ recording.id }}/retry" method="post"><button type="submit">Retry processing</button></form>
         {% endif %}

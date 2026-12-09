@@ -52,18 +52,10 @@ def validate_local_only(
         issues,
     )
 
-    if (
-        settings.anythingllm_auto_sync
-        or settings.anythingllm_api_key
-        or settings.anythingllm_workspace_slug
-    ):
-        _validate_url(
-            settings.anythingllm_base_url,
-            "anythingllm_base_url",
-            "ANYTHINGLLM_BASE_URL points outside the local allow-list.",
-            allowed_hosts,
-            issues,
-        )
+    for name in ("voice_base_url", "tts_base_url", "tts_health_url", "streaming_asr_url"):
+        url = getattr(settings, name, None)
+        if url:
+            _validate_url(url, name, f"{name} points outside the local allow-list.", allowed_hosts, issues)
 
     privacy = assistant_config.privacy
     if privacy.get("local_only") is False:

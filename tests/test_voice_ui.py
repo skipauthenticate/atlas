@@ -245,8 +245,8 @@ class VoiceUiStaticTests(unittest.TestCase):
         self.assertIn('aria-labelledby="voice-transcript-tab"', template)
         self.assertIn('data-transcript-stream hidden', template)
         self.assertEqual(template.count('aria-describedby="voice-capture-help"'), 2)
-        self.assertIn("Pause stops the microphone but keeps typing available.", template)
-        self.assertIn("Private discards capture and blocks all input.", template)
+        self.assertIn("Atlas opens your microphone when you start the call.", template)
+        self.assertIn("data-capture-help", template)
         self.assertIn('aria-label="Assistant volume"', template)
 
         for key in ("ArrowRight", "ArrowLeft", "Home", "End"):
@@ -364,10 +364,6 @@ class VoiceUiStaticTests(unittest.TestCase):
         design_css = Path("atlas_voice/web/static/design-system.css").read_text().lower()
         css = app_css + design_css
 
-        self.assertIn("/static/app.css?v=20260710.3", base)
-        self.assertIn("/static/design-system.css?v=20260710.2", base)
-        self.assertIn("/static/voice.js?v=20260710.5", index)
-        self.assertIn("/static/voice.js?v=20260710.5", voice)
         self.assertRegex(base, r'/static/app\.css\?v=[^"\']+')
         self.assertRegex(base, r'/static/design-system\.css\?v=[^"\']+')
         self.assertRegex(index, r'/static/voice\.js\?v=[^"\']+')

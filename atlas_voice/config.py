@@ -4,6 +4,9 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+VAD_MIN_SPEECH_MS = 160
+VAD_SILENCE_MS = 420
+
 
 def dotenv_path(path: Path | None = None) -> Path:
     if path is not None:
@@ -87,11 +90,6 @@ class Settings:
     quality_fire_asr_model: str = "large-v3"
     asr_beam_size: int = 1
     audio_cleanup: str = "none"
-    anythingllm_base_url: str = "http://127.0.0.1:3001/api"
-    anythingllm_api_key: str | None = None
-    anythingllm_workspace_slug: str | None = None
-    anythingllm_timeout: float = 60.0
-    anythingllm_auto_sync: bool = False
     assistant_config_path: Path = Path("config/atlas.assistant.yaml")
     assistant_enabled: bool = False
     tts_provider: str = "none"
@@ -107,9 +105,10 @@ class Settings:
     realtime_audio_sample_rate: int = 24000
     realtime_audio_channels: int = 1
     realtime_vad_enabled: bool = True
+    realtime_vad_provider: str = "energy"
     realtime_vad_threshold: float = 500.0
-    realtime_vad_min_speech_ms: int = 200
-    realtime_vad_silence_ms: int = 600
+    realtime_vad_min_speech_ms: int = VAD_MIN_SPEECH_MS
+    realtime_vad_silence_ms: int = VAD_SILENCE_MS
     web_search_enabled: bool = False
     web_search_provider: str = "searxng"
     web_search_base_url: str = "http://127.0.0.1:8888/search"
@@ -129,13 +128,44 @@ class Settings:
     ambient_retain_audio: bool = False
     ambient_raw_audio_retention_days: float = 0.0
     ambient_transcript_retention_days: int | None = None
+    streaming_asr_url: str | None = None
+    tts_stream_pcm: bool = False
+    torch_base_url: str | None = None
+    voice_base_url: str | None = None
+    torch_api_key: str | None = field(default=None, repr=False)
     configured_env: frozenset[str] = field(default_factory=frozenset, repr=False, compare=False)
 
     @classmethod
     def from_env(cls) -> "Settings":
         load_dotenv()
         configured_env = frozenset(os.environ)
+        torch_url = os.environ.get("ATLAS_TORCH_BASE_URL")
+        if not torch_url and not os.environ.get("LLM_BASE_URL"):
+            torch_url = "http://127.0.0.1:8080/v1"
+        torch_url = torch_url.rstrip("/") if torch_url else None
+        voice_url = os.environ.get("ATLAS_AUDIO_BASE_URL")
+        legacy_voice = {
+            "ATLAS_VOICE_TTS_PROVIDER", "ATLAS_VOICE_ASR_PROVIDER",
+            "ATLAS_VOICE_REALTIME_ASR_FALLBACK_PROVIDER",
+        }
+        if not voice_url and torch_url and not legacy_voice.intersection(configured_env):
+            voice_url = "http://127.0.0.1:8091/v1"
+        voice_url = voice_url.rstrip("/") if voice_url else None
+        speech_health = "http://127.0.0.1:8008/health"
+        if voice_url:
+            speech_health = (
+                f"{voice_url}/audio/health" if voice_url == torch_url
+                else f"{voice_url.removesuffix('/v1')}/health"
+            )
+        speech_model = os.environ.get("ATLAS_TTS_MODEL") or (
+            "phonon-31m-en" if voice_url else "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice"
+        )
         return cls(
+            tts_stream_pcm=_bool_from_env("ATLAS_TTS_STREAM_PCM", speech_model == "phonon-31m-en"),
+            streaming_asr_url=os.environ.get("ATLAS_STREAMING_ASR_URL") or None,
+            torch_base_url=torch_url,
+            torch_api_key=os.environ.get("ATLAS_TORCH_API_KEY") or None,
+            voice_base_url=voice_url,
             host=os.environ.get(
                 "ATLAS_REALTIME_HOST",
                 os.environ.get("ATLAS_VOICE_HOST", "127.0.0.1"),
@@ -151,8 +181,8 @@ class Settings:
                 "PYANNOTE_MODEL", "pyannote/speaker-diarization-community-1"
             ),
             hf_token=os.environ.get("HF_TOKEN") or None,
-            llm_base_url=os.environ.get("LLM_BASE_URL", "http://llm:8080/v1/chat/completions"),
-            llm_model=os.environ.get("LLM_MODEL", "qwen-local"),
+            llm_base_url=f"{torch_url}/chat/completions" if torch_url else os.environ["LLM_BASE_URL"],
+            llm_model=os.environ.get("LLM_MODEL", "torch" if torch_url else "qwen-local"),
             llm_temperature=float(os.environ.get("LLM_TEMPERATURE", "0.2")),
             llm_max_tokens=int(os.environ.get("LLM_MAX_TOKENS", "1200")),
             stub_mode=_bool_from_env("ATLAS_VOICE_STUB_MODE", False),
@@ -216,13 +246,6 @@ class Settings:
             audio_cleanup=os.environ.get("ATLAS_VOICE_AUDIO_CLEANUP", "none")
             .strip()
             .lower(),
-            anythingllm_base_url=os.environ.get(
-                "ANYTHINGLLM_BASE_URL", "http://127.0.0.1:3001/api"
-            ).rstrip("/"),
-            anythingllm_api_key=os.environ.get("ANYTHINGLLM_API_KEY") or None,
-            anythingllm_workspace_slug=os.environ.get("ANYTHINGLLM_WORKSPACE_SLUG") or None,
-            anythingllm_timeout=float(os.environ.get("ANYTHINGLLM_TIMEOUT", "60")),
-            anythingllm_auto_sync=_bool_from_env("ANYTHINGLLM_AUTO_SYNC", False),
             assistant_config_path=_path_from_env(
                 "ATLAS_VOICE_ASSISTANT_CONFIG", "./config/atlas.assistant.yaml"
             ),
@@ -230,20 +253,20 @@ class Settings:
                 "ATLAS_ASSISTANT_ENABLED",
                 _bool_from_env("ATLAS_VOICE_ASSISTANT_ENABLED", False),
             ),
-            tts_provider=os.environ.get("ATLAS_VOICE_TTS_PROVIDER", "none").strip().lower(),
+            tts_provider=os.environ.get("ATLAS_VOICE_TTS_PROVIDER", "local-http" if voice_url else "none").strip().lower(),
             tts_base_url=os.environ.get(
                 "ATLAS_TTS_BASE_URL",
                 os.environ.get(
                     "ATLAS_VOICE_TTS_BASE_URL",
-                    "http://127.0.0.1:8008/v1/audio/speech",
+                    f"{voice_url}/audio/speech" if voice_url else "http://127.0.0.1:8008/v1/audio/speech",
                 ),
             ).rstrip("/"),
             tts_health_url=os.environ.get(
                 "ATLAS_TTS_HEALTH_URL",
-                os.environ.get("ATLAS_VOICE_TTS_HEALTH_URL", "http://127.0.0.1:8008/health"),
+                os.environ.get("ATLAS_VOICE_TTS_HEALTH_URL", speech_health),
             ).rstrip("/"),
-            tts_model=os.environ.get("ATLAS_TTS_MODEL") or "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
-            tts_voice=os.environ.get("ATLAS_TTS_VOICE") or "Aiden",
+            tts_model=speech_model,
+            tts_voice=os.environ.get("ATLAS_TTS_VOICE") or ("default" if voice_url else "Aiden"),
             tts_response_format=os.environ.get("ATLAS_TTS_RESPONSE_FORMAT", "wav").strip().lower(),
             tts_timeout=float(os.environ.get("ATLAS_TTS_TIMEOUT", "60")),
             tts_health_timeout=float(os.environ.get("ATLAS_TTS_HEALTH_TIMEOUT", "2")),
@@ -254,14 +277,17 @@ class Settings:
             ),
             realtime_audio_channels=int(os.environ.get("ATLAS_VOICE_REALTIME_AUDIO_CHANNELS", "1")),
             realtime_vad_enabled=_bool_from_env("ATLAS_VOICE_REALTIME_VAD_ENABLED", True),
+            realtime_vad_provider=os.environ.get(
+                "ATLAS_VOICE_REALTIME_VAD_PROVIDER", "energy"
+            ).strip().lower(),
             realtime_vad_threshold=float(
                 os.environ.get("ATLAS_VOICE_REALTIME_VAD_THRESHOLD", "500")
             ),
             realtime_vad_min_speech_ms=int(
-                os.environ.get("ATLAS_VOICE_REALTIME_VAD_MIN_SPEECH_MS", "200")
+                os.environ.get("ATLAS_VOICE_REALTIME_VAD_MIN_SPEECH_MS", VAD_MIN_SPEECH_MS)
             ),
             realtime_vad_silence_ms=int(
-                os.environ.get("ATLAS_VOICE_REALTIME_VAD_SILENCE_MS", "600")
+                os.environ.get("ATLAS_VOICE_REALTIME_VAD_SILENCE_MS", VAD_SILENCE_MS)
             ),
             web_search_enabled=_bool_from_env("ATLAS_VOICE_WEB_SEARCH_ENABLED", False),
             web_search_provider=os.environ.get(

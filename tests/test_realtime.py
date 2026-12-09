@@ -193,10 +193,7 @@ class RealtimeTests(unittest.TestCase):
             payload = json.loads(request.content.decode("utf-8"))
             self.assertFalse(payload["stream"])
             self.assertNotIn("stream_options", payload)
-            self.assertEqual(payload["chat_template_kwargs"], {"enable_thinking": False})
-            self.assertEqual(payload["reasoning_format"], "deepseek")
-            self.assertEqual(payload["thinking_budget_tokens"], 0)
-            self.assertTrue(payload["cache_prompt"])
+            self.assertEqual(payload["reasoning_effort"], "none")
             return httpx.Response(
                 200,
                 json={

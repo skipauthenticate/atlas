@@ -1,0 +1,9 @@
+*
+!Dockerfile
+!pyproject.toml
+!README.md
+!LICENSE
+!atlas_voice/
+!atlas_voice/**
+**/__pycache__
+**/*.pyc

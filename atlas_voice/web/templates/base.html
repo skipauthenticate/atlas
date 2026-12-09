@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}Atlas Voice{% endblock %}</title>
     {% block head_extra %}{% endblock %}
-    <link rel="stylesheet" href="/static/app.css?v=20260710.3">
-    <link rel="stylesheet" href="/static/design-system.css?v=20260710.2">
+    <link rel="stylesheet" href="/static/app.css?v=20261209">
+    <link rel="stylesheet" href="/static/design-system.css?v=20261209">
     <link rel="icon" href="/static/icons/audio-waveform.svg" type="image/svg+xml">
   </head>
   <body class="{% block body_class %}{% endblock %}">
@@ -15,7 +15,7 @@
         <a class="brand" href="/">
           <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
           <span>
-            <strong>Atlas Voice</strong>
+            <strong>Atlas</strong>
           </span>
         </a>
 
@@ -48,10 +48,10 @@
                 {% set default_quality_view.icon = profile.icon %}
               {% endif %}
             {% endfor %}
-            <div class="runtime-pill" title="Speech processing stays on this device">
+            <div class="runtime-pill" title="Default recording quality">
               <img class="mode-icon" src="/static/icons/{{ default_quality_view.icon }}" alt="">
               <div class="runtime-pill-copy">
-                <strong>On-device</strong>
+                <strong>Recording quality</strong>
                 <span>{{ default_quality_view.name }} processing</span>
               </div>
             </div>
@@ -87,10 +87,12 @@
               {% endif %}
             </form>
             <div class="topbar-actions">
-              <span class="topbar-local" title="All services stay on this device">
-                <img class="ui-icon" src="/static/icons/shield.svg" alt="">
-                <span>Local</span>
-              </span>
+              {% if status is defined and status.privacy is defined %}
+                <span class="topbar-local" title="Privacy status">
+                  <img class="ui-icon" src="/static/icons/shield.svg" alt="">
+                  <span>{{ 'Local only' if status.privacy.status == 'ok' else ('Web enabled' if status.privacy.status == 'warn' else 'Check privacy settings') }}</span>
+                </span>
+              {% endif %}
               <button class="topbar-icon-button" type="button" data-settings-open aria-label="Open settings" title="Open settings">
                 <img class="ui-icon" src="/static/icons/settings.svg" alt="">
               </button>

@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import stat
 import subprocess
 from tempfile import TemporaryDirectory
@@ -126,7 +127,7 @@ class ModelInstallerTests(unittest.TestCase):
 
             summary = install_models(
                 inventory,
-                aria2c="/bin/true",
+                aria2c=shutil.which("true"),
                 safety_margin_bytes=8,
                 disk_free_bytes=1024,
                 command_runner=fake_aria,
@@ -168,7 +169,7 @@ class ModelInstallerTests(unittest.TestCase):
 
             summary = install_models(
                 inventory,
-                aria2c="/bin/true",
+                aria2c=shutil.which("true"),
                 safety_margin_bytes=0,
                 disk_free_bytes=1024,
                 command_runner=fake_aria,
@@ -201,7 +202,7 @@ class ModelInstallerTests(unittest.TestCase):
             with self.assertRaisesRegex(InstallerError, "SHA-256 mismatch"):
                 install_models(
                     inventory,
-                    aria2c="/bin/true",
+                    aria2c=shutil.which("true"),
                     disk_free_bytes=1024,
                     command_runner=should_not_download,
                 )
@@ -215,7 +216,7 @@ class ModelInstallerTests(unittest.TestCase):
             with self.assertRaisesRegex(InstallerError, "insufficient free disk space"):
                 install_models(
                     inventory,
-                    aria2c="/bin/true",
+                    aria2c=shutil.which("true"),
                     safety_margin_bytes=10,
                     disk_free_bytes=20,
                     preflight_only=True,
@@ -237,7 +238,7 @@ class ModelInstallerTests(unittest.TestCase):
             with self.assertRaisesRegex(InstallerError, "before light primary download"):
                 install_models(
                     inventory,
-                    aria2c="/bin/true",
+                    aria2c=shutil.which("true"),
                     safety_margin_bytes=8,
                     disk_free_provider=free_provider,
                     command_runner=_version_only_runner,
@@ -316,7 +317,7 @@ class ModelInstallerTests(unittest.TestCase):
             with self.assertRaisesRegex(InstallerError, "symlinked .*lock"):
                 install_models(
                     inventory,
-                    aria2c="/bin/true",
+                    aria2c=shutil.which("true"),
                     disk_free_bytes=1024,
                     command_runner=_version_only_runner,
                 )
@@ -405,7 +406,7 @@ class ModelInstallerTests(unittest.TestCase):
             ):
                 install_models(
                     inventory,
-                    aria2c="/bin/true",
+                    aria2c=shutil.which("true"),
                     safety_margin_bytes=0,
                     disk_free_bytes=1024,
                     command_runner=fake_aria,
@@ -426,7 +427,7 @@ class ModelInstallerTests(unittest.TestCase):
             with self.assertRaisesRegex(InstallerError, "expected 'aria2 version"):
                 install_models(
                     inventory,
-                    aria2c="/bin/true",
+                    aria2c=shutil.which("true"),
                     disk_free_bytes=1024,
                     command_runner=bad_version,
                 )

@@ -1,11 +1,12 @@
+import { PcmPlayback } from './pcm-playback.js?v=20261209';
+
 (() => {
   const DEFAULT_SAMPLE_RATE = 24000;
-  const CAPTURE_FRAME_SIZE = 4096;
+  const CAPTURE_FRAME_SIZE = 1024;
 
-  function websocketUrl(path, token) {
+  function websocketUrl(path) {
     const scheme = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const url = new URL(`${scheme}//${window.location.host}${path}`);
-    if (token) url.searchParams.set('token', token);
     return url.toString();
   }
 
@@ -117,7 +118,15 @@
       this.resizeObserver = new ResizeObserver(() => this.resize());
       if (canvas) this.resizeObserver.observe(canvas);
       this.resize();
-      this.frame = requestAnimationFrame((time) => this.draw(time));
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) this.schedule();
+      });
+    }
+
+    schedule() {
+      if (this.canvas && !this.frame) {
+        this.frame = requestAnimationFrame((time) => this.draw(time));
+      }
     }
 
     resize() {
@@ -129,11 +138,13 @@
       if (this.canvas.width !== width || this.canvas.height !== height) {
         this.canvas.width = width;
         this.canvas.height = height;
+        this.schedule();
       }
     }
 
     setState(state) {
       this.state = state;
+      this.schedule();
       if (this.stage) this.stage.dataset.voiceState = state;
     }
 
@@ -142,21 +153,20 @@
     }
 
     async attachOutput(audio) {
-      if (!audio || this.outputSource) {
-        await this.outputContext?.resume();
-        return;
-      }
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) return;
-      this.outputContext = new AudioContextClass({ latencyHint: 'interactive' });
+      if (!audio || !AudioContextClass) return;
+      this.outputContext ??= new AudioContextClass({ latencyHint: 'interactive' });
+      await this.outputContext.resume();
+      if (this.outputSource || this.outputContext.state !== 'running') return;
       this.outputSource = this.outputContext.createMediaElementSource(audio);
       this.outputAnalyser = this.outputContext.createAnalyser();
       this.outputAnalyser.fftSize = 256;
       this.outputAnalyser.smoothingTimeConstant = 0.72;
       this.outputData = new Uint8Array(this.outputAnalyser.fftSize);
       this.outputSource.connect(this.outputAnalyser);
-      this.outputAnalyser.connect(this.outputContext.destination);
-      await this.outputContext.resume();
+      this.outputGain = this.outputContext.createGain();
+      this.outputAnalyser.connect(this.outputGain);
+      this.outputGain.connect(this.outputContext.destination);
     }
 
     outputLevel() {
@@ -183,65 +193,40 @@
       this.smoothedLevel += (measured - this.smoothedLevel) * (measured > this.smoothedLevel ? 0.3 : 0.08);
       const active = ['listening', 'thinking', 'synthesizing', 'speaking'].includes(this.state);
       const energy = active ? Math.max(this.smoothedLevel, this.state === 'thinking' ? 0.1 : 0.035) : 0.018;
-      const baseRadius = scale * (this.state === 'speaking' ? 0.315 : 0.3);
-      const accent = '#ff5b35';
-      const ink = '#171717';
-
+      const radius = scale * (0.37 + energy * 0.035);
+      const tilt = -0.31;
+      const rotation = active ? time * 0.34 : 0;
       ctx.clearRect(0, 0, width, height);
       ctx.save();
       ctx.translate(centerX, centerY);
-
-      for (let ring = 3; ring >= 1; ring -= 1) {
+      ctx.rotate(tilt);
+      // Draw latitude rings. The microphone and playback change the same surface.
+      const rings = 32;
+      for (let row = 0; row < rings; row += 1) {
+        const latitude = -Math.PI / 2 + Math.PI * (row + 0.5) / rings;
+        const y = Math.sin(latitude);
+        const belt = Math.cos(latitude);
         ctx.beginPath();
-        const ringRadius = baseRadius + scale * (0.025 * ring + energy * 0.02 * ring);
-        for (let point = 0; point <= 96; point += 1) {
-          const angle = (point / 96) * Math.PI * 2;
-          const harmonic =
-            Math.sin(angle * 3 + time * 1.4) * 0.55 +
-            Math.sin(angle * 5 - time * 1.05) * 0.28 +
-            Math.sin(angle * 2 + time * 0.62) * 0.17;
-          const radius = ringRadius + harmonic * scale * energy * (0.018 + ring * 0.004);
-          const x = Math.cos(angle) * radius;
-          const y = Math.sin(angle) * radius;
-          if (point === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
+        for (let i = 0; i <= 112; i += 1) {
+          const angle = Math.PI * 2 * i / 112;
+          const ripple = Math.sin(3 * angle + 4 * latitude + rotation)
+            + Math.cos(2 * angle - 5 * latitude - rotation);
+          const contour = 1 + (0.07 + 0.13 * energy) * ripple * belt;
+          const x = belt * Math.cos(angle) * contour;
+          const z = belt * Math.sin(angle) * contour;
+          const projectedY = 0.92 * y + 0.38 * z + 0.08 * ripple * belt;
+          if (i === 0) ctx.moveTo(x * radius, projectedY * radius);
+          else ctx.lineTo(x * radius, projectedY * radius);
         }
         ctx.closePath();
-        ctx.strokeStyle = this.state === 'listening' || this.state === 'speaking'
-          ? `rgba(255, 91, 53, ${0.06 + ring * 0.035})`
-          : `rgba(23, 23, 23, ${0.025 + ring * 0.025})`;
-        ctx.lineWidth = Math.max(scale * 0.004, 2);
-        ctx.stroke();
-      }
-
-      ctx.beginPath();
-      for (let point = 0; point <= 128; point += 1) {
-        const angle = (point / 128) * Math.PI * 2;
-        const harmonic =
-          Math.sin(angle * 3 + time * 1.6) * 0.5 +
-          Math.sin(angle * 7 - time * 0.85) * 0.3 +
-          Math.sin(angle * 4 + time * 0.42) * 0.2;
-        const radius = baseRadius + harmonic * scale * energy * 0.04;
-        const x = Math.cos(angle) * radius;
-        const y = Math.sin(angle) * radius;
-        if (point === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.closePath();
-      ctx.fillStyle = ink;
-      ctx.fill();
-
-      if (this.state !== 'idle' && this.state !== 'error') {
-        ctx.beginPath();
-        ctx.arc(0, 0, baseRadius + scale * 0.012, -Math.PI * 0.7 + time * 0.45, -Math.PI * 0.18 + time * 0.45);
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = Math.max(scale * 0.009, 3);
-        ctx.lineCap = 'round';
+        ctx.strokeStyle = `rgba(255, ${Math.round(125 + 71 * (1 - row / rings))}, 98, 0.88)`;
+        ctx.lineWidth = Math.max(1, scale * 0.0032);
         ctx.stroke();
       }
 
       ctx.restore();
-      this.frame = requestAnimationFrame((nextTime) => this.draw(nextTime));
+      this.frame = null;
+      if (active && !this.reducedMotion && !document.hidden) this.schedule();
     }
   }
 
@@ -290,7 +275,23 @@
     const pendingEvents = [];
     const playbackQueue = [];
     let socket = null;
+    let pcmSocket = null;
+    let pcmOutput = null;
+    let pcmGain = null;
+    let pcmStartTimer = null;
+    let audioResponseId = null;
+    let responseId = null;
+    let audibleResponseId = null;
+    let overlapResponseId = null;
+    let conversationMode = false;
+    let waitingForContinuation = false;
+    let detectorWarning = '';
+    let outputVolume = audio?.volume ?? 1;
+    let lastSpeechAt = null;
+    let inputEndedAt = null;
+    let playbackInputAt = null;
     let assistantText = null;
+    let responseMessage = null;
     let playbackEnabled = false;
     let currentAudioUrl = null;
     let selectedFiles = [];
@@ -303,6 +304,8 @@
     let captureTransitioning = false;
     let micSpeechPending = false;
     let micStream = null;
+    let captureRequest = 0;
+    let startingCaptureRequest = null;
     let captureContext = null;
     let captureSource = null;
     let captureNode = null;
@@ -636,18 +639,21 @@
       currentVoiceState = state;
       bubble.setState(state);
       const labels = {
-        idle: ['Local voice', 'Call Atlas'],
+        idle: ['Microphone off', 'Talk to Atlas'],
         connecting: ['Local voice', 'Connecting'],
         listening: ['Your turn', 'Listening'],
+        continuation: ['Your turn', 'Keep going'],
+        overlap: ['Your turn', 'Listening'],
         transcribing: ['Atlas', 'Got it'],
         thinking: ['Atlas', 'Thinking'],
-        synthesizing: ['Aiden', 'Finding the voice'],
+        synthesizing: ['Atlas', 'Preparing audio'],
         speaking: ['Atlas', 'Speaking'],
         paused: ['Call paused', 'Paused'],
         private: ['Local only', 'Private'],
-        error: ['Check connection', 'Voice error'],
+        error: [enabled ? 'Check connection' : 'Microphone off', enabled ? 'Voice error' : 'Voice is off'],
       };
       const [kicker, title] = labels[state] || labels.idle;
+      if (!stage && connection && callActive && state !== 'idle') connection.textContent = title;
       if (bubbleKicker) bubbleKicker.textContent = kicker;
       if (callTitle) callTitle.textContent = title;
       if (caption && liveCaption) liveCaption.textContent = caption;
@@ -666,7 +672,12 @@
     }
 
     function setCaptureHelp(message) {
-      if (captureHelp) captureHelp.textContent = message;
+      if (captureHelp) captureHelp.textContent = [message, detectorWarning].filter(Boolean).join(' ');
+    }
+
+    function markResponseInterrupted() {
+      if (!responseMessage || (!assistantText && !audibleResponseId && !pcmOutput?.sources.size && !currentAudioUrl)) return;
+      responseMessage.parentElement.querySelector('span').textContent = 'Atlas · Interrupted';
     }
 
     function restoreCapturePresentation() {
@@ -702,7 +713,65 @@
       currentAudioUrl = null;
     }
 
+    function updateOutputVolume() {
+      const factor = overlapResponseId ? 0.22 : 1;
+      if (bubble.outputGain) {
+        const gain = bubble.outputGain.gain;
+        const now = bubble.outputContext.currentTime;
+        gain.cancelScheduledValues(now);
+        gain.setTargetAtTime(factor, now, 0.018);
+      }
+      if (audio) audio.volume = outputVolume * (bubble.outputGain ? 1 : factor);
+      if (pcmGain) pcmGain.gain.value = outputVolume;
+    }
+
+    function setOverlap(id) {
+      overlapResponseId = id;
+      updateOutputVolume();
+    }
+
+    function reportPlayback(id) {
+      if (audibleResponseId === id) return;
+      if (conversationMode && socket?.readyState === WebSocket.OPEN) {
+        if (audibleResponseId) socket.send(JSON.stringify({ type: 'playback.ended', response_id: audibleResponseId }));
+        if (id) socket.send(JSON.stringify({ type: 'playback.started', response_id: id }));
+      }
+      audibleResponseId = id;
+    }
+
+    function playbackDrained() {
+      reportPlayback(null);
+      if (!overlapResponseId && !waitingForContinuation) restoreCapturePresentation();
+    }
+
+    function offerPcmOutput() {
+      if (!bubble.outputAnalyser || bubble.outputContext?.state !== 'running') return;
+      if (!pcmOutput) {
+        pcmGain = bubble.outputContext.createGain();
+        updateOutputVolume();
+        pcmGain.connect(bubble.outputAnalyser);
+        pcmOutput = new PcmPlayback(bubble.outputContext, pcmGain, () => {
+          if (!currentAudioUrl) playbackDrained();
+        });
+      }
+      if (socket?.readyState !== WebSocket.OPEN || socket === pcmSocket) return;
+      socket.send(JSON.stringify({ type: 'session.update', output_audio_format: 'pcm16' }));
+      pcmSocket = socket;
+    }
+
+    function prepareOutput() {
+      bubble.attachOutput(audio).then(offerPcmOutput).catch(() => {});
+      offerPcmOutput();
+    }
+
     function clearPlayback() {
+      window.clearTimeout(pcmStartTimer);
+      pcmStartTimer = null;
+      pcmOutput?.stop();
+      reportPlayback(null);
+      setOverlap(null);
+      audioResponseId = null;
+      playbackInputAt = null;
       playbackQueue.splice(0).forEach((url) => URL.revokeObjectURL(url));
       audio?.pause();
       if (audio) audio.removeAttribute('src');
@@ -712,30 +781,49 @@
     function playNextAudio() {
       if (!audio || !playbackEnabled || currentAudioUrl || playbackQueue.length === 0) return;
       currentAudioUrl = playbackQueue.shift();
-      audio.src = currentAudioUrl;
+      const playingUrl = currentAudioUrl;
+      audio.src = playingUrl;
       audio.play().catch(() => {
+        if (playingUrl !== currentAudioUrl) return;
         setPlaybackStatus('Playback blocked');
         setVoiceState('error', 'Browser playback was blocked');
+        reportPlayback(null);
         revokeCurrentAudioUrl();
       });
     }
 
-    audio?.addEventListener('play', () => {
+    function markPlaybackStarted() {
+      if (!audioResponseId || !playbackEnabled) return;
+      if (outputVolume > 0) reportPlayback(audioResponseId);
+      if (playbackInputAt !== null) {
+        const elapsed = Math.round(performance.now() - playbackInputAt);
+        const output = root.querySelector('[data-playback-delay]');
+        if (output) output.textContent = elapsed + ' ms';
+        playbackInputAt = null;
+      }
+      if (overlapResponseId || waitingForContinuation || captureMode !== 'open') return;
       setPlaybackStatus('Atlas speaking');
       setVoiceState('speaking', assistantText?.textContent || '');
+    }
+
+    audio?.addEventListener('playing', () => {
+      if (currentAudioUrl && !audio.paused && audio.currentSrc === currentAudioUrl) markPlaybackStarted();
     });
 
     audio?.addEventListener('ended', () => {
+      if (!currentAudioUrl || !audio.ended) return;
       revokeCurrentAudioUrl();
       if (playbackQueue.length) {
         setPlaybackStatus('Audio queued');
         playNextAudio();
       } else {
-        restoreCapturePresentation();
+        playbackDrained();
       }
     });
 
     audio?.addEventListener('error', () => {
+      if (!currentAudioUrl) return;
+      reportPlayback(null);
       revokeCurrentAudioUrl();
       setPlaybackStatus('Playback error');
       if (playbackQueue.length) playNextAudio();
@@ -745,19 +833,26 @@
     function connect() {
       if (!enabled || !callActive) return null;
       if (socket && socket.readyState <= WebSocket.OPEN) return socket;
-      socket = new WebSocket(websocketUrl(socketPath, realtimeToken));
+      const currentSocket = new WebSocket(websocketUrl(socketPath), ['atlas.realtime.v1', 'atlas.token.' + realtimeToken]);
+      socket = currentSocket;
+      conversationMode = false;
+      detectorWarning = '';
       setConnection('connecting');
       setVoiceState('connecting', 'Opening a local session');
 
-      socket.addEventListener('open', () => {
+      currentSocket.addEventListener('open', () => {
+        if (socket !== currentSocket) return;
         setConnection('online');
+        currentSocket.send(JSON.stringify({ type: 'session.update', turn_mode: 'conversation' }));
+        offerPcmOutput();
         if (voiceProfileControl && preferredVoiceProfile) {
           requestVoiceProfile(preferredVoiceProfile, { persist: false, force: true });
         }
         while (pendingEvents.length) socket.send(JSON.stringify(pendingEvents.shift()));
       });
 
-      socket.addEventListener('message', (event) => {
+      currentSocket.addEventListener('message', (event) => {
+        if (socket !== currentSocket || !callActive || callEnding) return;
         let payload;
         try {
           payload = JSON.parse(event.data);
@@ -768,37 +863,105 @@
         if (payload.type === 'session.created') {
           setConnection('online');
           applySessionVoiceProfile(payload.session || payload);
+          const detector = payload.session?.input_audio_vad;
+          const detectorLabel = document.querySelector('[data-speech-detector]');
+          const detectorNote = document.querySelector('[data-speech-detector-note]');
+          if (detectorLabel) detectorLabel.textContent = detector?.type || 'Unavailable';
+          detectorWarning = detector?.warning || '';
+          if (detectorNote) detectorNote.textContent = detectorWarning;
+          if (detectorWarning) setCaptureHelp('');
           setVoiceState(micEnabled ? 'listening' : 'idle', micEnabled ? 'Ready when you are' : 'Microphone is muted');
           return;
         }
         if (payload.type === 'session.updated') {
+          if (typeof payload.session?.turn_mode === 'string') {
+            const wasConversation = conversationMode;
+            conversationMode = payload.session.turn_mode === 'conversation';
+            if (!wasConversation && conversationMode && audibleResponseId) {
+              currentSocket.send(JSON.stringify({ type: 'playback.started', response_id: audibleResponseId }));
+            }
+          }
           applySessionVoiceProfile(payload.session || payload, { confirmPreference: true });
           return;
         }
         if (payload.type === 'input_audio_buffer.speech_started') {
+          if (captureMode !== 'open' || !micEnabled) return;
+          if (conversationMode && payload.overlap_response_id && payload.overlap_response_id !== audioResponseId) return;
+          waitingForContinuation = false;
           micSpeechPending = true;
+          if (conversationMode && payload.overlap_response_id) {
+            setOverlap(audioResponseId);
+            setPlaybackStatus('Listening while Atlas speaks');
+            setVoiceState('overlap', 'Listening while Atlas speaks');
+            return;
+          }
+          if (!conversationMode) markResponseInterrupted();
+          clearPlayback();
           setVoiceState('listening', 'Listening...');
           return;
         }
+        if (payload.type === 'input_audio_buffer.acknowledged') {
+          if (!conversationMode || !overlapResponseId || payload.response_id !== overlapResponseId) return;
+          setOverlap(null);
+          micSpeechPending = false;
+          lastSpeechAt = null;
+          inputEndedAt = null;
+          if (payload.text) appendMessage(transcript, 'You', payload.text);
+          if (audibleResponseId) markPlaybackStarted();
+          else restoreCapturePresentation();
+          return;
+        }
+        if (payload.type === 'input_audio_buffer.cleared') {
+          waitingForContinuation = false;
+          if (overlapResponseId) {
+            setOverlap(null);
+            if (audibleResponseId) markPlaybackStarted();
+            else restoreCapturePresentation();
+          }
+          return;
+        }
+        if (payload.type === 'input_audio_buffer.continuation') {
+          if (!conversationMode || !micEnabled || captureMode !== 'open') return;
+          waitingForContinuation = true;
+          setPlaybackStatus('Waiting for you to continue');
+          setVoiceState('continuation', payload.text || 'Listening for the rest of your sentence');
+          return;
+        }
         if (payload.type === 'input_audio_buffer.speech_stopped') {
+          if (captureMode !== 'open' || overlapResponseId || !micEnabled) return;
           setVoiceState('transcribing', 'Finishing your thought');
           return;
         }
         if (payload.type === 'input_audio_buffer.committed') {
+          inputEndedAt = lastSpeechAt;
+          lastSpeechAt = null;
           micSpeechPending = false;
-          setVoiceState('transcribing', 'Transcribing locally');
+          if (!overlapResponseId && captureMode === 'open' && micEnabled) setVoiceState('transcribing', 'Transcribing locally');
           return;
         }
         if (payload.type === 'conversation.item.input_audio_transcription.done') {
+          waitingForContinuation = false;
           if (payload.text) appendMessage(transcript, 'You', payload.text);
           setVoiceState('thinking', payload.text || 'Thinking');
           return;
         }
         if (payload.type === 'response.created') {
+          clearPlayback();
+          responseId = payload.response?.id;
+          audioResponseId = responseId;
+          waitingForContinuation = false;
+          playbackInputAt = inputEndedAt;
+          inputEndedAt = null;
+          for (const output of root.querySelectorAll('[data-playback-delay], [data-first-token], [data-first-audio]')) {
+            output.textContent = '—';
+          }
           assistantText = appendMessage(transcript, 'Atlas', '');
+          responseMessage = assistantText;
           setVoiceState('thinking', 'Thinking');
           return;
         }
+        const eventResponseId = payload.response_id || payload.response?.id;
+        if (payload.type.startsWith('response.') && eventResponseId && eventResponseId !== responseId) return;
         if (payload.type === 'response.retrieval.started') {
           const caption = payload.web
             ? (payload.local ? 'Searching your history and the web' : 'Searching the web')
@@ -820,23 +983,45 @@
         }
         if (payload.type === 'response.text.done') {
           if (assistantText) assistantText.textContent = payload.text || assistantText.textContent;
-          setVoiceState('synthesizing', 'Preparing a natural voice');
+          if (!overlapResponseId && !currentAudioUrl && !pcmOutput?.sources.size) setVoiceState('synthesizing', 'Preparing audio');
           return;
         }
         if (payload.type === 'response.audio.started') {
-          setVoiceState('synthesizing', 'Warming local voice');
+          if (!overlapResponseId && !currentAudioUrl && !pcmOutput?.sources.size) setVoiceState('synthesizing', 'Warming local voice');
           return;
         }
         if (payload.type === 'response.audio.delta' && payload.delta) {
+          if (!audioResponseId || payload.response_id !== audioResponseId || !playbackEnabled) return;
+          if (payload.media_type === 'audio/pcm') {
+            if (!pcmOutput || bubble.outputContext.state !== 'running') {
+              setPlaybackStatus('Audio unavailable');
+              return;
+            }
+            try {
+              const startsPlayback = !pcmOutput.sources.size;
+              const start = pcmOutput.enqueue(payload.delta, payload.sample_rate, payload.sequence);
+              if (start !== null && startsPlayback) {
+                window.clearTimeout(pcmStartTimer);
+                pcmStartTimer = window.setTimeout(() => {
+                  pcmStartTimer = null;
+                  if (pcmOutput.sources.size) markPlaybackStarted();
+                }, Math.max(0, (start - bubble.outputContext.currentTime) * 1000));
+              }
+            } catch (_) {
+              clearPlayback();
+              setPlaybackStatus('Invalid speech audio');
+            }
+            return;
+          }
           playbackQueue.push(audioUrlFromDelta(payload.delta, payload.media_type));
-          setPlaybackStatus('Audio ready');
+          if (!overlapResponseId) setPlaybackStatus('Audio ready');
           playNextAudio();
           return;
         }
         if (payload.type === 'response.audio.done') {
           if (payload.status === 'skipped') {
             restoreCapturePresentation();
-          } else if (!currentAudioUrl && playbackQueue.length === 0) {
+          } else if (!currentAudioUrl && !pcmOutput?.sources.size && playbackQueue.length === 0) {
             setPlaybackStatus('Audio ready');
           }
           return;
@@ -847,7 +1032,10 @@
           return;
         }
         if (payload.type === 'response.interrupted' || payload.type === 'response.cancelled') {
+          markResponseInterrupted();
           clearPlayback();
+          responseId = null;
+          waitingForContinuation = false;
           assistantText = null;
           if (captureMode === 'open') {
             setPlaybackStatus('Interrupted');
@@ -864,13 +1052,18 @@
         }
         if (payload.type === 'response.done') {
           const completedResponse = payload.response || payload;
+          for (const [key, selector] of [['ttft_ms', '[data-first-token]'], ['first_audio_ms', '[data-first-audio]']]) {
+            const output = root.querySelector(selector);
+            const elapsed = completedResponse[key];
+            if (output) output.textContent = Number.isFinite(elapsed) ? Math.round(elapsed) + ' ms' : '—';
+          }
           const servedModel = safeVoiceModelLabel(completedResponse.served_model);
           if (servedModel !== 'Local model') {
             effectiveVoiceModel = servedModel;
             renderVoiceProfileState();
           }
           assistantText = null;
-          if (!currentAudioUrl && playbackQueue.length === 0 && currentVoiceState !== 'speaking') {
+          if (!overlapResponseId && !waitingForContinuation && !currentAudioUrl && !pcmOutput?.sources.size && playbackQueue.length === 0 && currentVoiceState !== 'speaking') {
             restoreCapturePresentation();
           }
           return;
@@ -891,14 +1084,16 @@
         }
       });
 
-      socket.addEventListener('close', () => {
+      currentSocket.addEventListener('close', () => {
+        if (socket !== currentSocket) return;
         const wasActive = callActive;
         socket = null;
         if (wasActive) handleSocketClosed();
         else setConnection('idle');
       });
 
-      socket.addEventListener('error', () => {
+      currentSocket.addEventListener('error', () => {
+        if (socket !== currentSocket) return;
         setConnection('error');
         setVoiceState('error', 'The local realtime service is unavailable');
       });
@@ -907,6 +1102,7 @@
 
     function sendRealtimeEvent(message) {
       if (!callActive) return false;
+      if (callEnding) return false;
       const activeSocket = connect();
       if (activeSocket?.readyState === WebSocket.OPEN) activeSocket.send(JSON.stringify(message));
       else pendingEvents.push(message);
@@ -919,7 +1115,10 @@
       for (const sample of samples) squareSum += sample * sample;
       const rms = Math.sqrt(squareSum / samples.length);
       bubble.setLevel(Math.min(rms * 5.5, 1));
-      if (rms > 0.018) micSpeechPending = true;
+      if (rms > 0.018) {
+        micSpeechPending = true;
+        lastSpeechAt = performance.now();
+      }
       const pcm = downsampleToPCM16(samples, inputRate, targetSampleRate);
       if (!pcm.length) return;
       sendRealtimeEvent({
@@ -929,12 +1128,12 @@
       });
     }
 
-    async function startPcmCapture() {
+    async function startPcmCapture(request) {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Browser microphone access is unavailable');
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       if (!AudioContextClass) throw new Error('Browser audio processing is unavailable');
 
-      micStream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           channelCount: 1,
           echoCancellation: true,
@@ -942,8 +1141,14 @@
           autoGainControl: true,
         },
       });
+      if (request !== captureRequest || !callActive || captureMode !== 'open' || callEnding) {
+        stream.getTracks().forEach((track) => track.stop());
+        return false;
+      }
+      micStream = stream;
       captureContext = new AudioContextClass({ latencyHint: 'interactive' });
       await captureContext.resume();
+      if (request !== captureRequest) return false;
       captureSource = captureContext.createMediaStreamSource(micStream);
       captureSink = captureContext.createGain();
       captureSink.gain.value = 0;
@@ -981,6 +1186,7 @@
         `;
         workletUrl = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
         await captureContext.audioWorklet.addModule(workletUrl);
+        if (request !== captureRequest) return false;
         captureNode = new AudioWorkletNode(captureContext, 'atlas-pcm-processor');
         captureNode.port.onmessage = (event) => handleCaptureSamples(event.data, captureContext.sampleRate);
       } else {
@@ -1000,9 +1206,11 @@
         source_context: sourceInput?.value || '',
         recording_id: recordingInput?.value || null,
       });
+      return true;
     }
 
     async function stopPcmCapture({ commit = true } = {}) {
+      captureRequest += 1;
       micEnabled = false;
       bubble.setLevel(0);
       try {
@@ -1013,19 +1221,23 @@
         // Nodes may already be disconnected during browser teardown.
       }
       if (captureNode && 'onaudioprocess' in captureNode) captureNode.onaudioprocess = null;
+      if (captureNode?.port) captureNode.port.onmessage = null;
       micStream?.getTracks().forEach((track) => track.stop());
       micStream = null;
       captureSource = null;
       captureNode = null;
       captureSink = null;
-      if (captureContext) await captureContext.close().catch(() => {});
+      const context = captureContext;
       captureContext = null;
       if (workletUrl) URL.revokeObjectURL(workletUrl);
       workletUrl = null;
 
+      setOverlap(null);
+      waitingForContinuation = false;
       if (commit && micSpeechPending) sendRealtimeEvent({ type: 'input_audio_buffer.commit' });
       else sendRealtimeEvent({ type: 'input_audio_buffer.clear' });
       micSpeechPending = false;
+      if (context) await context.close().catch(() => {});
     }
 
     function setUploadStatus(message, state = '') {
@@ -1150,6 +1362,9 @@
       });
     });
 
+    // Resume the audio clock during a user gesture, including keyboard-only chat.
+    root.addEventListener('pointerdown', prepareOutput, { once: true });
+    root.addEventListener('keydown', prepareOutput, { once: true });
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       if (selectedFiles.length) {
@@ -1158,6 +1373,12 @@
       }
       const text = input.value.trim();
       if (!text || !enabled || !callActive || input.disabled) return;
+      markResponseInterrupted();
+      clearPlayback();
+      responseId = null;
+      waitingForContinuation = false;
+      inputEndedAt = performance.now();
+      prepareOutput();
       appendMessage(transcript, 'You', text);
       input.value = '';
       resizePromptInput();
@@ -1262,8 +1483,23 @@
       };
 
       const startMicrophone = async () => {
-        if (!callActive || captureMode !== 'open') return false;
-        await startPcmCapture();
+        if (!callActive || captureMode !== 'open' || startingCaptureRequest === captureRequest) return false;
+        const request = ++captureRequest;
+        startingCaptureRequest = request;
+        try {
+          if (!await startPcmCapture(request)) return false;
+        } catch (error) {
+          if (request !== captureRequest) return false;
+          if (micStream) {
+            const cleanup = stopPcmCapture({ commit: false });
+            const stoppedRequest = captureRequest;
+            await cleanup;
+            if (captureRequest !== stoppedRequest) return false;
+          }
+          throw error;
+        } finally {
+          if (startingCaptureRequest === request) startingCaptureRequest = null;
+        }
         markMicState(true);
         setConnection('listening');
         setPlaybackStatus('Listening');
@@ -1318,8 +1554,9 @@
 
           const wasListening = micEnabled;
           captureMode = nextMode;
+          captureRequest += 1;
           updateCaptureControls();
-          if (wasListening) {
+          if (wasListening || micStream) {
             markMicState(false);
             await stopPcmCapture({ commit: nextMode === 'paused' });
           } else if (nextMode === 'private') {
@@ -1352,7 +1589,7 @@
         startTimer();
         setPlaybackStatus('Connecting');
         setCaptureHelp('Starting the microphone. Pause will keep typing available; Private will block all input.');
-        await bubble.attachOutput(audio).catch(() => {});
+        prepareOutput();
         connect();
         try {
           await startMicrophone();
@@ -1370,10 +1607,15 @@
         if (!callActive && !fromSocket) return;
         const unexpected = fromSocket && !callEnding;
         callEnding = true;
+        captureRequest += 1;
+        clearPlayback();
+        responseId = null;
+        waitingForContinuation = false;
         pendingEvents.length = 0;
         if (micStream || captureContext) await stopPcmCapture({ commit: false });
         markMicState(false);
         if (!fromSocket && socket?.readyState === WebSocket.OPEN) {
+          socket.send(JSON.stringify({ type: 'input_audio_buffer.clear' }));
           socket.send(JSON.stringify({ type: 'response.cancel', reason: 'call_ended' }));
           socket.close(1000, 'call ended');
         } else if (!fromSocket && socket?.readyState === WebSocket.CONNECTING) {
@@ -1382,13 +1624,14 @@
         socket = null;
         callActive = false;
         captureMode = 'open';
+        inputEndedAt = null;
+        lastSpeechAt = null;
         pendingVoiceProfile = null;
         renderVoiceProfileState();
         resumeMicrophoneAfterCaptureMode = false;
         captureTransitioning = false;
         playbackEnabled = false;
         assistantText = null;
-        clearPlayback();
         stopTimer();
         ['mic', 'interrupt', 'play'].forEach((action) => togglePressed(controls.get(action), false));
         updateCaptureControls();
@@ -1409,7 +1652,7 @@
         if (!callActive || captureMode !== 'open') return;
         if (micEnabled) {
           markMicState(false);
-          await stopPcmCapture({ commit: true });
+          await stopPcmCapture({ commit: !conversationMode });
           restoreCapturePresentation();
         } else {
           try {
@@ -1436,7 +1679,10 @@
       controls.get('interrupt')?.addEventListener('click', () => {
         if (!callActive) return;
         if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'response.cancel', reason: 'client_interrupt' }));
+        markResponseInterrupted();
         clearPlayback();
+        responseId = null;
+        waitingForContinuation = false;
         assistantText = null;
         if (captureMode === 'open') {
           setPlaybackStatus('Interrupted');
@@ -1454,16 +1700,19 @@
         playbackEnabled = button?.getAttribute('aria-pressed') !== 'true';
         togglePressed(button, playbackEnabled);
         setPlaybackStatus(playbackEnabled ? 'Audio on' : 'Audio muted');
-        if (!playbackEnabled) audio?.pause();
-        else if (audio && currentAudioUrl && audio.paused) audio.play().catch(() => {});
-        else playNextAudio();
+        if (!playbackEnabled) clearPlayback();
+        else prepareOutput();
       });
 
       volume?.addEventListener('input', () => {
         if (volumeOutput) volumeOutput.textContent = volume.value;
-        if (audio) audio.volume = Number(volume.value) / 100;
+        outputVolume = Number(volume.value) / 100;
+        updateOutputVolume();
+        if (!outputVolume) reportPlayback(null);
+        else if ((pcmOutput?.sources.size || (currentAudioUrl && !audio.paused)) && pcmStartTimer === null) markPlaybackStarted();
       });
-      if (audio && volume) audio.volume = Number(volume.value) / 100;
+      if (volume) outputVolume = Number(volume.value) / 100;
+      updateOutputVolume();
 
       chatVoiceToggle?.addEventListener('click', () => {
         if (!callActive) startCall();
@@ -1575,6 +1824,6 @@
       }
     });
 
-    setVoiceState(enabled ? 'idle' : 'error', enabled ? 'Ready when you are' : 'Enable the assistant in settings');
+    setVoiceState(enabled ? 'idle' : 'error', enabled ? 'Start a call to speak.' : 'Voice calls are off.');
   });
 })();

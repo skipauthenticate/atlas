@@ -7,13 +7,15 @@ import subprocess
 import time
 import uuid
 import wave
-from collections.abc import Callable, Iterator
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .config import Settings
+import httpx
 
+from .config import Settings
+from .model_client import model_client, model_headers
 
 REALTIME_SYSTEM_PROMPT = (
     "You are Atlas, a private local voice assistant in a live conversation. "
@@ -179,6 +181,31 @@ def transcript_text(payload: dict[str, Any]) -> str:
     return _clean_text(" ".join(parts)) or ""
 
 
+def _chat_request(
+    text: str,
+    settings: Settings,
+    instructions: str | None,
+    history: list[dict[str, str]] | None,
+    retrieval_context: str | None,
+) -> dict[str, object]:
+    system_prompt = instructions or REALTIME_SYSTEM_PROMPT
+    messages = [{"role": "system", "content": system_prompt}]
+    messages.extend(_realtime_history_messages(history))
+    messages.append(
+        {
+            "role": "user",
+            "content": _realtime_user_content(text, retrieval_context),
+        }
+    )
+    return {
+        "model": settings.llm_model,
+        "messages": messages,
+        "temperature": settings.llm_temperature,
+        "max_tokens": min(settings.llm_max_tokens, 600),
+        "reasoning_effort": "none",
+    }
+
+
 def generate_realtime_reply(
     text: str,
     settings: Settings,
@@ -201,43 +228,19 @@ def generate_realtime_reply(
             tokens_out=len(text.split()) + 2,
         )
 
-    import httpx
-
-    system_prompt = instructions or REALTIME_SYSTEM_PROMPT
-    messages = [{"role": "system", "content": system_prompt}]
-    messages.extend(_realtime_history_messages(history))
-    messages.append(
-        {
-            "role": "user",
-            "content": _realtime_user_content(text, retrieval_context),
-        }
-    )
-    body: dict[str, object] = {
-        "model": settings.llm_model,
-        "messages": messages,
-        "temperature": settings.llm_temperature,
-        "max_tokens": min(settings.llm_max_tokens, 600),
-        "stream": on_text_delta is not None,
-        "cache_prompt": True,
-    }
-    # Disable chain-of-thought / extended thinking for voice replies.
-    # These keys are only understood by KoboldCpp / certain local backends.
-    # Include them unconditionally — most OpenAI-compatible servers ignore
-    # unknown fields, and the ones that don't are rare in local deployments.
-    body["chat_template_kwargs"] = {"enable_thinking": False}
-    body["reasoning_format"] = "deepseek"
-    body["thinking_budget_tokens"] = 0
+    body = _chat_request(text, settings, instructions, history, retrieval_context)
+    body["stream"] = on_text_delta is not None
     if on_text_delta is not None:
         body["stream_options"] = {"include_usage": True}
         return _generate_streaming_realtime_reply(
-            settings.llm_base_url,
+            settings,
             body,
             on_text_delta=on_text_delta,
             timeout_seconds=timeout_seconds,
             started=started,
         )
 
-    with httpx.Client(timeout=timeout_seconds) as client:
+    with model_client(settings, settings.llm_base_url, timeout_seconds) as client:
         response = client.post(settings.llm_base_url, json=body)
         response.raise_for_status()
         payload = response.json()
@@ -262,103 +265,117 @@ _MAX_STREAMING_TOOL_ARGUMENT_CHARS = 65_536
 
 
 def _generate_streaming_realtime_reply(
-    url: str,
+    settings: Settings,
     body: dict[str, object],
     *,
     on_text_delta: Callable[[str], None],
     timeout_seconds: float,
     started: float,
 ) -> RealtimeReply:
-    import httpx
+    stream = _ChatEvents(started)
+    with model_client(settings, settings.llm_base_url, timeout_seconds) as client:
+        with client.stream("POST", settings.llm_base_url, json=body) as response:
+            response.raise_for_status()
+            for line in response.iter_lines():
+                delta = stream.line(line)
+                if delta:
+                    on_text_delta(delta)
+                if stream.done:
+                    break
+    tail = stream.line("")
+    if tail:
+        on_text_delta(tail)
+    return stream.reply()
 
-    text_parts: list[str] = []
-    tool_fragments: dict[int, dict[str, Any]] = {}
-    served_model: str | None = None
+
+async def stream_chat_reply(
+    text: str, settings: Settings, on_text_delta: Callable[[str], Awaitable[None]], *,
+    instructions: str | None = None, history: list[dict[str, str]] | None = None,
+    retrieval_context: str | None = None,
+) -> RealtimeReply:
+    """Close the upstream request immediately when the listener interrupts a turn."""
+    stream = _ChatEvents(time.perf_counter())
+    body = _chat_request(text, settings, instructions, history, retrieval_context)
+    body.update(stream=True, stream_options={"include_usage": True})
+    async with httpx.AsyncClient(timeout=120, trust_env=False,
+                                 headers=model_headers(settings, settings.llm_base_url)) as client:
+        async with client.stream("POST", settings.llm_base_url, json=body) as response:
+            response.raise_for_status()
+            async for line in response.aiter_lines():
+                delta = stream.line(line)
+                if delta:
+                    await on_text_delta(delta)
+                if stream.done:
+                    break
+    tail = stream.line("")
+    if tail:
+        await on_text_delta(tail)
+    return stream.reply()
+
+
+@dataclass
+class _ChatEvents:
+    started: float
+    lines: list[str] = field(default_factory=list)
+    text: list[str] = field(default_factory=list)
+    calls: dict[int, dict[str, Any]] = field(default_factory=dict)
+    model: str | None = None
     ttft_ms: int | None = None
     tokens_in: int | None = None
     tokens_out: int | None = None
-    tokens_per_second: float | None = None
+    rate: float | None = None
+    done: bool = False
 
-    with httpx.Client(timeout=timeout_seconds) as client:
-        with client.stream("POST", url, json=body) as response:
-            response.raise_for_status()
-            for event_data in _iter_sse_data(response):
-                if event_data.strip() == "[DONE]":
-                    break
-                try:
-                    payload = json.loads(event_data)
-                except json.JSONDecodeError as exc:
-                    raise RuntimeError("LLM streaming response contained invalid JSON") from exc
-                if not isinstance(payload, dict):
-                    continue
-                if payload.get("error") is not None:
-                    raise RuntimeError(_stream_error_message(payload["error"]))
+    def line(self, line: str) -> str | None:
+        if line.startswith("data:"):
+            self.lines.append(line[5:].removeprefix(" "))
+        if line or not self.lines:
+            return None
+        data = "\n".join(self.lines)
+        self.lines.clear()
+        if data.strip() == "[DONE]":
+            self.done = True
+            return None
+        try:
+            payload = json.loads(data)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError("LLM streaming response contained invalid JSON") from exc
+        if not isinstance(payload, dict):
+            return None
+        if payload.get("error") is not None:
+            raise RuntimeError(_stream_error_message(payload["error"]))
+        self.model = _clean_text(payload.get("model")) or self.model
+        used_in, used_out = _stream_usage(payload)
+        if used_in is not None:
+            self.tokens_in = used_in
+        if used_out is not None:
+            self.tokens_out = used_out
+        self.rate = _tokens_per_second(payload) or self.rate
+        choice = _stream_choice(payload)
+        if choice is None:
+            return None
+        delta = choice.get("delta")
+        delta = delta if isinstance(delta, dict) else {}
+        content = delta.get("content", choice.get("text"))
+        added_call = _merge_streaming_tool_calls(self.calls, delta.get("tool_calls"))
+        if (content or added_call) and self.ttft_ms is None:
+            self.ttft_ms = _elapsed_ms(self.started)
+        if isinstance(content, str) and content:
+            self.text.append(content)
+            return content
+        return None
 
-                chunk_model = _clean_text(payload.get("model"))
-                if chunk_model:
-                    served_model = chunk_model
-                chunk_tokens_in, chunk_tokens_out = _stream_usage(payload)
-                if chunk_tokens_in is not None:
-                    tokens_in = chunk_tokens_in
-                if chunk_tokens_out is not None:
-                    tokens_out = chunk_tokens_out
-                chunk_rate = _tokens_per_second(payload)
-                if chunk_rate is not None:
-                    tokens_per_second = chunk_rate
-
-                choice = _stream_choice(payload)
-                if choice is None:
-                    continue
-                delta = choice.get("delta")
-                if not isinstance(delta, dict):
-                    delta = {}
-                content = delta.get("content", choice.get("text"))
-                if isinstance(content, str) and content:
-                    if ttft_ms is None:
-                        ttft_ms = _elapsed_ms(started)
-                    text_parts.append(content)
-                    on_text_delta(content)
-                if _merge_streaming_tool_calls(tool_fragments, delta.get("tool_calls")):
-                    if ttft_ms is None:
-                        ttft_ms = _elapsed_ms(started)
-
-    latency_ms = _elapsed_ms(started)
-    if tokens_per_second is None and tokens_out and ttft_ms is not None:
-        decode_ms = latency_ms - ttft_ms
-        if decode_ms > 0:
-            tokens_per_second = round(tokens_out / (decode_ms / 1000), 3)
-    return RealtimeReply(
-        text=_clean_text("".join(text_parts)) or "",
-        latency_ms=latency_ms,
-        tokens_in=tokens_in,
-        tokens_out=tokens_out,
-        tool_calls=_finalize_streaming_tool_calls(tool_fragments),
-        served_model=served_model,
-        ttft_ms=ttft_ms,
-        tokens_per_second=tokens_per_second,
-    )
-
-
-def _iter_sse_data(response: Any) -> Iterator[str]:
-    data_lines: list[str] = []
-    for raw_line in response.iter_lines():
-        if isinstance(raw_line, bytes):
-            line = raw_line.decode("utf-8", errors="replace")
-        else:
-            line = str(raw_line)
-        if line == "":
-            if data_lines:
-                yield "\n".join(data_lines)
-                data_lines.clear()
-            continue
-        if line.startswith(":"):
-            continue
-        if not line.startswith("data:"):
-            continue
-        value = line[5:]
-        data_lines.append(value[1:] if value.startswith(" ") else value)
-    if data_lines:
-        yield "\n".join(data_lines)
+    def reply(self) -> RealtimeReply:
+        elapsed = _elapsed_ms(self.started)
+        rate = self.rate
+        if rate is None and self.tokens_out and self.ttft_ms is not None and elapsed > self.ttft_ms:
+            rate = round(self.tokens_out * 1000 / (elapsed - self.ttft_ms), 3)
+        return RealtimeReply(
+            text=_clean_text("".join(self.text)) or "", latency_ms=elapsed,
+            tokens_in=self.tokens_in, tokens_out=self.tokens_out, served_model=self.model,
+            ttft_ms=self.ttft_ms, tokens_per_second=rate,
+            tool_calls=_finalize_streaming_tool_calls(self.calls),
+        )
 
 
 def _stream_choice(payload: dict[str, Any]) -> dict[str, Any] | None:
@@ -677,8 +694,6 @@ def synthesize_with_tts_sidecar(
     if not cleaned:
         raise RuntimeError("TTS sidecar requires non-empty input text")
 
-    import httpx
-
     started = time.perf_counter()
     payload = {
         "model": settings.tts_model,
@@ -686,7 +701,7 @@ def synthesize_with_tts_sidecar(
         "voice": settings.tts_voice,
         "response_format": settings.tts_response_format or "wav",
     }
-    with httpx.Client(timeout=timeout_seconds or settings.tts_timeout) as client:
+    with model_client(settings, settings.tts_base_url, timeout_seconds or settings.tts_timeout) as client:
         response = client.post(settings.tts_base_url, json=payload)
         response.raise_for_status()
         audio = response.content
@@ -712,11 +727,9 @@ def check_tts_sidecar_health(
     *,
     timeout_seconds: float | None = None,
 ) -> dict[str, Any]:
-    import httpx
-
     started = time.perf_counter()
     try:
-        with httpx.Client(timeout=timeout_seconds or settings.tts_health_timeout) as client:
+        with model_client(settings, settings.tts_health_url, timeout_seconds or settings.tts_health_timeout) as client:
             response = client.get(settings.tts_health_url)
     except Exception as exc:  # noqa: BLE001 - health checks should report, not raise.
         return {
@@ -752,7 +765,7 @@ def normalize_tts_provider(provider: str | None) -> str:
 
 
 def is_tts_sidecar_provider(provider: str | None) -> bool:
-    return normalize_tts_provider(provider) == TTS_SIDECAR_PROVIDER
+    return normalize_tts_provider(provider) in {TTS_SIDECAR_PROVIDER, "local-http"}
 
 
 def chunk_text(text: str, *, chunk_size: int = 48) -> list[str]:

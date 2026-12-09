@@ -95,6 +95,9 @@ def settings_for_profile(
         assistant_config,
         _llm_profile_name(assistant_config, profile_name, overrides),
     )
+    if profile_name == "direct_voice" and settings.voice_base_url:
+        updates["asr_provider"] = "local-http"
+        updates["asr_model"] = None
     _apply_default_tts_profile_updates(updates, settings, assistant_config, profile_name)
     for profile_key, value in overrides.items():
         setting_name = PROFILE_SETTING_KEYS.get(str(profile_key))
@@ -189,7 +192,12 @@ def _apply_llm_profile_updates(
         "temperature": "llm_temperature",
         "max_tokens": "llm_max_tokens",
     }
+    profiles = assistant_config.overrides.get("llm_profiles")
+    explicit = profiles.get(profile_name) if isinstance(profiles, dict) else None
+    explicit = explicit if isinstance(explicit, dict) else {}
     for profile_key, setting_name in mapping.items():
+        if settings.torch_base_url and profile_key == "model" and "model" not in explicit:
+            continue
         if profile_key in profile:
             updates[setting_name] = _coerce_profile_value(
                 setting_name, profile[profile_key], getattr(settings, setting_name)

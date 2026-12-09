@@ -83,7 +83,6 @@ def _settings(root: Path, **overrides: object) -> Settings:
         "llm_temperature": 0.2,
         "llm_max_tokens": 1200,
         "stub_mode": True,
-        "anythingllm_base_url": "http://127.0.0.1:3001/api",
     }
     values.update(overrides)
     return Settings(**values)
