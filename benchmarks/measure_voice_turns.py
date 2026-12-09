@@ -16,6 +16,7 @@ from urllib.parse import urlsplit, urlunsplit
 import httpx
 import websockets
 
+REFERENCE_RMS = 500.0  # Fixed acoustic reference for every detector, in 16-bit sample units.
 
 def read_clip(path):
     with wave.open(str(path)) as clip:
@@ -101,15 +102,19 @@ async def turn(uri, headers, path, mode, output_format):
                     raise ValueError("Enable server voice activity detection for hands-free measurements")
                 size = max(1, round(rate * 0.020)) * 2
                 chunks = [data[i:i + size] for i in range(0, len(data), size)]
-                # End of speech is the end of the last 20 ms frame above Atlas's energy threshold.
-                while chunks and not audible(chunks[-1], vad["threshold"]):
+                # Use the same end-of-speech time for energy and model-based detectors.
+                while chunks and not audible(chunks[-1], REFERENCE_RMS):
                     chunks.pop()
                 if not chunks:
-                    raise ValueError(f"{path}: the clip has no frames above the speech threshold")
+                    raise ValueError(f"{path}: the clip has no frames above the acoustic reference")
                 last_voice = len(chunks) - 1
-                chunks.extend([bytes(size)] * (math.ceil(vad["silence_ms"] / 20) + 1))
+                # Model-based detectors can retain a short tail after the acoustic reference.
+                silence_frames = math.ceil((vad["silence_ms"] + 2000) / 20)
+                chunks.extend([bytes(size)] * silence_frames)
                 due = time.perf_counter()
                 for i, chunk in enumerate(chunks):
+                    if "commit_ack" in clock or receiver.done():
+                        break
                     due += len(chunk) / (rate * 2)
                     await asyncio.sleep(max(0, due - time.perf_counter()))
                     if i == last_voice:
@@ -121,7 +126,7 @@ async def turn(uri, headers, path, mode, output_format):
             receiver.cancel()
             await asyncio.gather(receiver, return_exceptions=True)
 
-    if clock["commit_ack"] < clock["end"]:
+    if "end" not in clock or clock["commit_ack"] < clock["end"]:
         raise ValueError(f"{path}: Atlas detected the end of the turn before the input ended")
     timings = {key + "_ms": round(1000 * (t - clock["end"])) for key, t in clock.items() if key != "end"}
     return {"clip": path.name, "transcript": "".join(transcript), "reply": "".join(text), **timings}, vad

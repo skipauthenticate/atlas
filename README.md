@@ -27,11 +27,11 @@ Torch needs an NVIDIA Jetson AGX Orin 64 GB. You can also use a local server tha
    git clone https://github.com/skipauthenticate/atlas.git
    cd atlas
    python3.11 -m venv .venv
-   .venv/bin/python -m pip install -e . -r voice/requirements.txt
+   .venv/bin/python -m pip install -e '.[vad]' -r voice/requirements.txt
    cp -n .env.example .env
    ```
 
-3. Download the speech models once. Start the speech service. The default pair uses Moonshine Base to recognize English and Phonon to speak the reply.
+3. Download the speech models once. Start the speech service. Silero detects speech and interruptions. Moonshine Base recognizes English. Phonon speaks the reply.
 
    ```sh
    .venv/bin/python -m voice.download
@@ -60,9 +60,19 @@ Atlas saves direct conversations and recording notes on local disk. The micropho
 
 ## Voice performance
 
-On an Apple M3 Pro, Atlas returned the first playable audio block **700 ms** after the last voiced frame in hands-free mode. When the client ended the turn manually, the median was **199 ms**. Each median covers nine warm turns using three synthetic English questions. Moonshine Base recognized the speech, Qwen3.5-2B ran in llama.cpp on the Mac, and Phonon spoke the answer. These are client arrival times. Speaker playback adds device delay. [Measurements and reproduction steps](benchmarks/local-voice-mac.md)
+We measured the time from the end of speech to the first playable reply audio at the client. The Mac ran Moonshine Base and Phonon. Device playback adds delay.
 
-We also tested one hands-free turn with Torch on a Jetson AGX Orin. Torch ran Qwen4-35B-A3B. The Mac ran the speech models. The client received the first playable audio **1.48 seconds** after speech ended. [Jetson test](benchmarks/local-voice-mac.md#torch-on-the-jetson)
+| Chat model and hardware | Turn detection | First reply audio |
+| --- | --- | ---: |
+| Qwen3.5-2B in llama.cpp on an Apple M3 Pro | Silero, hands-free | **800 ms** median over nine warm turns |
+| Same Mac and model | Sound level, hands-free | **700 ms** median over nine warm turns |
+| Same Mac and model | Manual end of turn | **199 ms** median over nine warm turns |
+| Qwen4-35B-A3B in Torch on a Jetson AGX Orin | Silero, hands-free | **915 ms** for one turn |
+| Same Jetson and model | Sound level, hands-free | **1,483 ms** for one earlier turn |
+
+The Jetson received the same question twice. Its model could reuse the earlier prompt. The two runs do not isolate the effect of speech detection. The Mac trials used three short, synthesized English questions. [Measurements and reproduction steps](benchmarks/local-voice-mac.md)
+
+A new install uses Silero. It ignored all nine non-speech sounds in our test. It detected speech in all 77 clips mixed with simulated fan noise. The sound-level detector triggered on six of the nine sounds. [Speech detection results](benchmarks/speech-detection-mac.json)
 
 We tested English recognition on an Apple M3 Pro with 73 clips of read speech from one speaker. Word error rate counts inserted, deleted, and substituted words against the reference transcript.
 

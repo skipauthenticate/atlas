@@ -105,6 +105,7 @@ class Settings:
     realtime_audio_sample_rate: int = 24000
     realtime_audio_channels: int = 1
     realtime_vad_enabled: bool = True
+    realtime_vad_provider: str = "energy"
     realtime_vad_threshold: float = 500.0
     realtime_vad_min_speech_ms: int = VAD_MIN_SPEECH_MS
     realtime_vad_silence_ms: int = VAD_SILENCE_MS
@@ -276,6 +277,9 @@ class Settings:
             ),
             realtime_audio_channels=int(os.environ.get("ATLAS_VOICE_REALTIME_AUDIO_CHANNELS", "1")),
             realtime_vad_enabled=_bool_from_env("ATLAS_VOICE_REALTIME_VAD_ENABLED", True),
+            realtime_vad_provider=os.environ.get(
+                "ATLAS_VOICE_REALTIME_VAD_PROVIDER", "energy"
+            ).strip().lower(),
             realtime_vad_threshold=float(
                 os.environ.get("ATLAS_VOICE_REALTIME_VAD_THRESHOLD", "500")
             ),

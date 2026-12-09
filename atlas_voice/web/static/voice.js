@@ -803,6 +803,8 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
         if (payload.type === 'session.created') {
           setConnection('online');
           applySessionVoiceProfile(payload.session || payload);
+          const detectionWarning = payload.session?.input_audio_vad?.warning;
+          if (detectionWarning) appendMessage(transcript, 'Atlas', detectionWarning);
           setVoiceState(micEnabled ? 'listening' : 'idle', micEnabled ? 'Ready when you are' : 'Microphone is muted');
           return;
         }

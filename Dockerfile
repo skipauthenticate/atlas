@@ -20,7 +20,7 @@ COPY atlas_voice ./atlas_voice
 
 FROM base AS web
 RUN pip install --upgrade pip \
-    && pip install .
+    && pip install ".[vad]"
 
 FROM base AS worker
 RUN pip install --upgrade pip \

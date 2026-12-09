@@ -1,7 +1,8 @@
 # Local voice response time on a Mac
 
 Atlas returned the first playable speech samples **199 ms after a manual turn ended** in the median trial.
-With automatic turn detection, the median was **700 ms**. The automatic detector waited for 420 ms of silence.
+For hands-free turns with Moonshine Base, the median was **700 ms** with energy detection and **800 ms** with
+Silero v6.3 speech detection. Both used a 420 ms silence setting.
 Each measurement includes speech recognition, a real chat model reply and speech synthesis.
 
 ## Results
@@ -13,21 +14,23 @@ questions. The table gives medians in milliseconds. The last column gives the fa
 | --- | --- | --- | ---: | ---: | ---: | ---: |
 | Manual | Moonshine Base | PCM stream | 41 | 91 | **199** | 188–216 |
 | Manual | Moonshine Base | WAV file | 43 | 92 | **256** | 239–285 |
-| Automatic | Moonshine Base | PCM stream | 494 | 560 | **700** | 632–937 |
-| Automatic | Moonshine Base | WAV file | 491 | 551 | **723** | 690–762 |
-| Automatic | Moonshine Medium Streaming | PCM stream | 524 | 583 | **695** | 636–899 |
+| Energy detector | Moonshine Base | PCM stream | 494 | 560 | **700** | 632–937 |
+| Energy detector | Moonshine Base | WAV file | 491 | 551 | **723** | 690–762 |
+| Energy detector | Moonshine Medium Streaming | PCM stream | 524 | 583 | **695** | 636–899 |
+| Silero v6.3 | Moonshine Base | PCM stream | 602 | 666 | **800** | 768–822 |
 
 PCM is raw sample data. The speech service returned mono 16-bit samples at 24 kHz. WAV is a file that contains the
 samples and their format. In the WAV trials, the first audio event held a complete spoken phrase.
 
-All 45 measured transcripts matched the words in the three questions. The replies correctly named Tokyo, 60 minutes,
-and liquid water. Atlas completed each of the 45 turns without a premature turn ending. These were clean, synthetic
+All 54 measured transcripts matched the words in the three questions. The replies correctly named Tokyo, 60 minutes,
+and liquid water. Atlas completed each of the 54 turns without a premature turn ending. These were clean, synthetic
 recordings of three distinct questions. The sample is too small to estimate speech accuracy in general.
 
-Three extra sound checks used the automatic detector. It ignored one second of silence. It also ignored a 100 ms tone.
-A 220 ms tone at 300 Hz started a turn and caused Atlas to commit it. A sustained sound above the energy threshold
-can trigger the detector without speech. Both test tones had a root mean square amplitude of about 1,000 on a signed
-16-bit scale. Each tone ended with one second of silence.
+Three extra sound checks used each detector. Both ignored one second of silence and a 100 ms tone.
+A 220 ms tone at 300 Hz triggered a false turn with the energy detector. Silero ignored the same tone.
+Each tone had a root mean square amplitude of about 1,000 on a signed 16-bit scale. Each ended with
+one second of silence. In the nine spoken trials, Silero committed the input in 521 ms at the median.
+The energy detector committed it in 421 ms.
 
 ## Measurement method
 
@@ -42,10 +45,14 @@ can trigger the detector without speech. Both test tones had a root mean square 
   [Speech model files and checksums](../voice/download.py)
 - **Manual turn ending.** The client sent a complete recording and then committed the input. The clock started
   immediately before the commit. The client recorded the arrival time of the first audio event with playable samples.
-- **Automatic turn ending.** The client sent 20 ms microphone frames at their original rate. It sent silence after
-  the last frame above the server's sound-energy threshold. The clock started when it sent that last voiced frame.
-  Atlas used a threshold of 500, a minimum of 160 ms of speech and 420 ms of silence. A preliminary run with a
-  600 ms silence setting and a 200 ms speech minimum gave a median of 825 ms with Base and streamed PCM.
+- **Automatic turn ending.** The client sent 20 ms microphone frames at their original rate.
+  The timing reference was the last frame with a root mean square amplitude of at least 500 in 16-bit sample
+  units. This reference stayed fixed for both detectors. The clock started when the client sent that frame.
+  The client then sent silence until Atlas committed the turn. Its receive loop timed replies independently.
+- **Detector settings.** The energy detector used a threshold of 500 and a minimum of 160 ms of speech.
+  Silero used a speech probability threshold of 0.5 and a minimum of 96 ms of speech.
+  Both detectors used 420 ms of silence. A preliminary energy run with a 600 ms silence setting and a
+  200 ms speech minimum gave a median of 825 ms with Base and streamed PCM.
 - **Scope.** Each run kept the three models loaded. A separate warm-up question preceded each group. The test
   stops its first-audio clock at client receipt. Speaker playback, microphone hardware and commercial voice
   services require separate measurements.
@@ -53,26 +60,29 @@ can trigger the detector without speech. Both test tones had a root mean square 
 
 ## Torch on the Jetson
 
-In a separate hands-free test, Atlas received its first speech samples **1,483 ms after the last voiced input
-frame**. The Mac ran Moonshine Base and Phonon 31M. An NVIDIA Jetson AGX Orin Developer Kit running Jetson Linux
-R39.2.1 served the chat model `Qwen4-35B-A3B-UD-Q6_K_XL` through the existing Torch service.
+The Mac ran Moonshine Base and Phonon 31M. An NVIDIA Jetson AGX Orin Developer Kit running Jetson Linux
+R39.2.1 served `Qwen4-35B-A3B-UD-Q6_K_XL` through Torch. Each detector ran one hands-free trial.
 
-| Event | Time from the end of speech |
-| --- | ---: |
-| Atlas committed the turn | 422 ms |
-| Client received the transcript | 516 ms |
-| Client received the first text | 1,319 ms |
-| Client received the first playable PCM samples | **1,483 ms** |
-| Client received the completed reply event | 2,524 ms |
+| Event | Energy detector | Silero v6.3 |
+| --- | ---: | ---: |
+| Atlas committed the turn | 422 ms | 521 ms |
+| Client received the transcript | 516 ms | 613 ms |
+| Client received the first text | 1,319 ms | 745 ms |
+| Client received the first playable PCM samples | **1,483 ms** | **915 ms** |
+| Client received the completed reply event | 2,524 ms | 1,809 ms |
 
-Moonshine transcribed “What is the capital of Japan?” correctly. Torch began its answer with “The capital of Japan
-is Tokyo.” The client used the same synthetic recording and 420 ms silence setting as the Mac tests. This single
-trial included the private network connection between the two devices. The test sent no warm-up request.
+Both trials used the same synthetic recording of “What is the capital of Japan?” and a 420 ms silence setting.
+Moonshine transcribed both questions correctly. Torch answered Tokyo both times. Each time includes the private
+network connection between the devices. The test sent no warm-up request for either trial. The production server
+had already received the same question before the Silero trial. Reuse of cached prompt data and differences in
+the generated replies can affect the timing. Two single trials cannot isolate the detector's effect on Jetson latency.
 
 ## Repeat the test
 
 1. Start Atlas with a local chat endpoint and the speech models you want to test. The benchmark creates normal
-   conversation records. Use a separate `ATLAS_VOICE_DATA_DIR` to keep the test conversations together.
+   conversation records. For the Silero trial, install the detector with `python -m voice.download --vad-only`.
+   Set `ATLAS_VOICE_REALTIME_VAD_PROVIDER=silero`, `ATLAS_VOICE_REALTIME_VAD_MIN_SPEECH_MS=96` and
+   `ATLAS_VOICE_REALTIME_VAD_SILENCE_MS=420` on the Atlas process. Use a separate `ATLAS_VOICE_DATA_DIR` to keep the test conversations together.
 2. Prepare one mono 16-bit WAV recording for each question. On this Mac, the following commands created the
    synthetic inputs at 24 kHz.
 

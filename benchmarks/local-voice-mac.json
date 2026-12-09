@@ -952,6 +952,112 @@
         "min_speech_ms": 200,
         "silence_ms": 600
       }
+    },
+    {
+      "mode": "hands-free",
+      "format": "pcm16",
+      "input_audio_vad": {
+        "enabled": true,
+        "type": "silero",
+        "warning": null,
+        "threshold": 0.5,
+        "min_speech_ms": 96,
+        "silence_ms": 420
+      },
+      "turns": [
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 521,
+          "transcript_ms": 602,
+          "first_text_ms": 666,
+          "first_audio_ms": 800,
+          "done_ms": 890
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 500,
+          "transcript_ms": 569,
+          "first_text_ms": 632,
+          "first_audio_ms": 789,
+          "done_ms": 860
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 523,
+          "transcript_ms": 625,
+          "first_text_ms": 688,
+          "first_audio_ms": 810,
+          "done_ms": 887
+        },
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 523,
+          "transcript_ms": 641,
+          "first_text_ms": 698,
+          "first_audio_ms": 822,
+          "done_ms": 902
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 501,
+          "transcript_ms": 589,
+          "first_text_ms": 648,
+          "first_audio_ms": 792,
+          "done_ms": 857
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 523,
+          "transcript_ms": 624,
+          "first_text_ms": 695,
+          "first_audio_ms": 806,
+          "done_ms": 873
+        },
+        {
+          "clip": "capital.wav",
+          "transcript": "What is the capital of Japan?",
+          "reply": "The capital of Japan is Tokyo.",
+          "commit_ack_ms": 521,
+          "transcript_ms": 588,
+          "first_text_ms": 642,
+          "first_audio_ms": 768,
+          "done_ms": 857
+        },
+        {
+          "clip": "clock.wav",
+          "transcript": "How many minutes are in an hour?",
+          "reply": "Sixty minutes make up an hour.",
+          "commit_ack_ms": 503,
+          "transcript_ms": 581,
+          "first_text_ms": 636,
+          "first_audio_ms": 789,
+          "done_ms": 872
+        },
+        {
+          "clip": "ice.wav",
+          "transcript": "What does ice become when it melts?",
+          "reply": "It turns into liquid water.",
+          "commit_ack_ms": 523,
+          "transcript_ms": 621,
+          "first_text_ms": 687,
+          "first_audio_ms": 808,
+          "done_ms": 889
+        }
+      ],
+      "median_first_audio_ms": 800,
+      "recognition": "moonshine-base-en"
     }
   ],
   "jetson_check": {
@@ -985,5 +1091,61 @@
         "done_ms": 2524
       }
     ]
-  }
+  },
+  "acoustic_reference": {
+    "frame_ms": 20,
+    "rms_threshold_pcm16": 500
+  },
+  "jetson_silero_check": {
+    "date": "2026-12-09",
+    "chat_runtime": "Torch",
+    "chat_hardware": "NVIDIA Jetson AGX Orin Developer Kit",
+    "jetson_linux": "R39.2.1",
+    "chat_model": "Qwen4-35B-A3B-UD-Q6_K_XL",
+    "speech_hardware": "Apple M3 Pro",
+    "recognition": "moonshine-base-en",
+    "synthesis": "phonon-31m-en",
+    "warmup_turns": 0,
+    "mode": "hands-free",
+    "format": "pcm16",
+    "input_audio_vad": {
+      "enabled": true,
+      "type": "silero",
+      "warning": null,
+      "threshold": 0.5,
+      "min_speech_ms": 96,
+      "silence_ms": 420
+    },
+    "turns": [
+      {
+        "clip": "capital.wav",
+        "transcript": "What is the capital of Japan?",
+        "reply": "The capital of Japan is Tokyo. It's been the seat of the Japanese government since 1868, when it replaced Kyoto after the Meiji Restoration.",
+        "commit_ack_ms": 521,
+        "transcript_ms": 613,
+        "first_text_ms": 745,
+        "first_audio_ms": 915,
+        "done_ms": 1809
+      }
+    ],
+    "median_first_audio_ms": 915,
+    "prior_request_same_question": true
+  },
+  "silero_sound_checks": [
+    {
+      "input": "one second of silence",
+      "speech_starts": 0,
+      "turn_commits": 0
+    },
+    {
+      "input": "100 ms 300 Hz tone then one second of silence",
+      "speech_starts": 0,
+      "turn_commits": 0
+    },
+    {
+      "input": "220 ms 300 Hz tone then one second of silence",
+      "speech_starts": 0,
+      "turn_commits": 0
+    }
+  ]
 }

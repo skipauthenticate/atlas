@@ -1,553 +1,203 @@
-# Atlas Assistant Feature Guide
+# Atlas assistant feature guide
 
-This guide covers the assistant features that are currently implemented and how
-to validate them locally. Atlas Voice remains local-first by default; use example
-URLs bound to `127.0.0.1` unless you intentionally add a local LAN profile.
+## Start a local conversation
 
-## Phase 0: Baseline, Privacy, And Status
+Atlas runs the interface and stores conversation history. Torch serves the chat model. The speech service recognizes spoken words and reads replies aloud. The local address `127.0.0.1` refers to the computer where you run each command. On a new installation, copy `.env.example` to `.env` as part of setup. The example enables the assistant and uses separate local addresses for chat and speech. [Install Atlas and Torch](../README.md#install)
 
-Check local-only posture before enabling listeners:
+| Service | Default address | What to check |
+| --- | --- | --- |
+| Torch | `http://127.0.0.1:8080/v1` | `GET /v1/models` lists the loaded chat model. |
+| Speech | `http://127.0.0.1:8091/v1` | `GET /health` lists the loaded speech models. |
+| Atlas | `http://127.0.0.1:8787` | `GET /api/assistant/health` reports component status and issues. |
 
-```bash
-atlas-voice privacy status
-atlas-voice privacy audit-egress
-```
+Run the commands below with the Atlas virtual environment active. Start Torch, the speech service, and Atlas before the call. If Torch runs on a separate Jetson, forward port 8080 as shown in the install guide. To serve chat and audio through one port, run the speech service on the Torch host, start Torch with `--voice-port 8091`, and point both Atlas service addresses at Torch. [Service connections and upgrades](ARCHITECTURE.md) · [Speech models and setup](../voice/README.md)
 
-The dashboard and `GET /api/status` report RAM, swap, GPU detection, configured
-models, active listeners, privacy state, and service health. The dashboard
-Assistant mode control persists `ambient`, `paused`, or `private` to
-`ATLAS_VOICE_AMBIENT_MODE` and logs an `assistant.mode` privacy event for
-auditing. Use the more focused assistant health endpoint when validating voice
-features:
+### Voice Studio
 
-```bash
-curl -fsS http://127.0.0.1:8787/api/assistant/health | python -m json.tool
-```
+1. Open [Voice Studio](http://127.0.0.1:8787/voice). Select **Start call**. Allow microphone access when the browser asks.
+2. Speak in the **Live call** tab. A pause ends the turn. Atlas sends the transcript to Torch and starts speaking as soon as a phrase is ready. You can also type in the message box.
+3. Speak while Atlas is answering to interrupt it. The recommended setup uses Silero voice activity detection to recognize the start of speech. Atlas cancels the active reply and clears queued audio. The **Interrupt response** button also stops the reply and leaves the microphone available. A local energy detector is available as an alternative. [Detector setup](../voice/README.md)
+4. Open **Transcript** to read the conversation on desktop or mobile. It also shows requested local actions, confirmation requests, and errors. Select **End call** to release the microphone.
 
-Focused privacy status is also available at:
+**Live call** shows the selected voice, call status, and last response timings. **First token** measures the chat model's time to its first text token. **First audio** measures server time from turn commit to its first audio event. **Playback start** estimates the time from the last detected microphone sound or typed prompt to playback in the browser. Device output adds delay.
 
-```bash
-curl -fsS http://127.0.0.1:8787/api/assistant/privacy | python -m json.tool
-```
+| Control | Effect |
+| --- | --- |
+| Mute microphone or Pause microphone | Stops capture. Atlas submits pending speech when present. You can still type. |
+| Go private | Stops capture, discards pending microphone input, and blocks new input. |
+| Toggle assistant audio | Turns reply playback off or on. |
+| Assistant volume | Adjusts reply volume. |
+| Voice mode | Light, Torch, and Fire set how much retrieved text can accompany a turn. They use the loaded Torch model unless a profile names another model. |
 
-Purge private assistant or ambient sessions with an explicit filter. Purge is a
-dry run unless `--yes` is present:
+Open **Voice settings** for the **Voice Playground**, **Privacy and sessions**, and **Memory and coaching**. The playground can test speech input, speech output, and chat separately. Its routes are `POST /api/voice/playground/stt`, `POST /api/voice/playground/tts`, and `POST /api/voice/playground/model`. Atlas logs these tests in the local `model_runs` table.
 
-```bash
-atlas-voice privacy purge --session <session_id>
-atlas-voice privacy purge --session <session_id> --yes
-atlas-voice privacy purge --keyword "launch date" --yes
-atlas-voice privacy purge --person Alice --date 2026-07-03 --yes
-```
+### Connect a client
 
-Supported purge filters are `--session`, `--keyword`, `--person`, `--date`,
-`--before`, `--after`, and `--mode`. Confirmed purges delete matching sessions,
-cascaded utterances, assistant turns, and per-session realtime artifact
-directories, then write a local `privacy.purge` audit event.
+Request a connection token with `POST /api/realtime/connect`. Open the returned WebSocket path. A WebSocket keeps one connection open for messages in both directions. Command-line clients can use the `Authorization: Bearer <token>` header. Browser clients can offer the subprotocols `atlas.realtime.v1` and `atlas.token.<token>`. [Conversation protocol](ARCHITECTURE.md#conversation-protocol)
 
-The assistant health payload includes:
-
-- `status`: `ok`, `degraded`, or `error`.
-- `components`: database, web, assistant runtime, LLM, ASR, TTS, assistant profiles, ambient, and privacy.
-- `realtime`: enabled state, websocket path, and audio settings.
-- `issues`: user-facing component problems that need action.
-
-A TTS sidecar connection failure degrades assistant health instead of crashing the
-web process. Database or privacy errors are treated as hard errors.
-
-## Optional Qwen3 speech service
-
-The default live system uses the speech service in `voice/`. Install the optional Qwen3 speech service to use this address on a Jetson.
-
-```text
-http://127.0.0.1:8008/v1/audio/speech
-```
-
-On Jetson, install it into the GPU environment after the worker runtime:
-
-```bash
-scripts/install-gpu-venv.sh
-scripts/install-qwen-tts.sh
-```
-
-Select the 0.6B CustomVoice model and its Aiden voice with these settings.
-
-```bash
-export ATLAS_ASSISTANT_ENABLED=true
-export ATLAS_VOICE_TTS_PROVIDER=faster-qwen3-tts
-export ATLAS_TTS_BASE_URL=http://127.0.0.1:8008/v1/audio/speech
-export ATLAS_TTS_HEALTH_URL=http://127.0.0.1:8008/health
-export ATLAS_TTS_MODEL=Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice
-export ATLAS_TTS_VOICE=Aiden
-export QWEN_TTS_INSTRUCT="Speak like a warm, grounded conversational partner with natural pacing and gentle emphasis."
-```
-
-`scripts/start-local.sh` launches the TTS sidecar before web and worker services.
-The sidecar exposes health immediately, loads the model in a background thread,
-and reports `loading`, `ready`, or `error`. The first start downloads model files
-and can take several minutes; later starts use the local Hugging Face cache.
-
-Validate health and a real synthesis response before using voice sessions:
-
-```bash
-curl -fsS http://127.0.0.1:8008/health | python -m json.tool
-.venv-gpu/bin/atlas-voice validate-tts-sidecar --output-dir ./data/artifacts/tts-validation
-```
-
-Use `--json` for automation. Validation rejects non-loopback sidecar URLs, probes
-health, synthesizes a local phrase, writes the returned waveform, and exits
-non-zero for disabled, unhealthy, empty, or unreachable responses.
-
-Piper remains available as a local fallback:
-
-```bash
-export ATLAS_VOICE_TTS_PROVIDER=piper
-export ATLAS_VOICE_PIPER_EXECUTABLE=piper
-export ATLAS_VOICE_PIPER_VOICE=/path/to/voice.onnx
-```
-
-## Phase 2: Realtime Direct Voice
-
-Realtime voice is opt-in. Enable it before connecting:
-
-```bash
-export ATLAS_ASSISTANT_ENABLED=true
-export ATLAS_REALTIME_HOST=127.0.0.1
-```
-
-`ATLAS_REALTIME_HOST` takes precedence over `ATLAS_VOICE_HOST` for the local
-service bind host. Keep it on `127.0.0.1` unless a local LAN listener has been
-explicitly reviewed and allowed.
-
-Start the app and request a connection token with `POST /api/realtime/connect`. Open `ws://127.0.0.1:8787/v1/realtime` with the token in the `Authorization: Bearer <token>` header.
-
-Supported event paths include `input_text`, `conversation.item.create` plus
-`response.create`, and `input_audio_buffer.append` / `input_audio_buffer.commit`.
-The interrupt control sends `response.cancel`; if a response is in progress, the
-backend cancels the active response task and acknowledges with `response.cancelled`
-without persisting an assistant turn or model run. New user text, `response.create`,
-audio speech-start, streaming text, or committed audio that arrives while a
-response is active is treated as barge-in: the active response is cancelled with
-reason `barge_in`, playback is cleared in the browser, and the new turn can start
-from the incoming speech or text.
-If no response is active, `response.cancel` is treated as an interruption signal
-and acknowledged with `response.interrupted` after clearing pending text and
-buffered audio. In the browser console, Interrupt, Pause, and Private also
-stop an active mic recording, discard queued mic chunks with
-`input_audio_buffer.clear`, and avoid committing partial speech. OpenAI-style
-model `tool_calls` are normalized, checked against the local tool registry,
-emitted as `response.tool_call.created`, then emitted as `response.tool_call.ready`,
-`response.tool_call.requires_confirmation`, or `response.tool_call.denied`.
-Registry `confirm` or `mutating` tools always require confirmation, unknown or
-`deny` tools are blocked, and the direct voice profile can require confirmation
-for all calls. Calls are shown in the `/voice` transcript and persisted on the
-assistant turn; local tool execution remains a separate runtime concern. When
-TTS is configured, assistant audio is returned as `response.audio.delta`, queued
-for browser playback, analysed for bubble motion, and stored under
-`data/artifacts/realtime/`.
-
-Start call requests a mono browser stream with echo cancellation, noise
-suppression, and automatic gain control. An AudioWorklet captures frames,
-downsamples them to the configured 24 kHz rate, and sends little-endian PCM16 in
-`input_audio_buffer.append`. A ScriptProcessor fallback supports browsers without
-AudioWorklet. Pause, Private, mute, and end-call stop the capture graph and clear
-or commit the server buffer as appropriate.
-
-Realtime sessions track pending text, recent PCM preroll, streaming transcripts,
-VAD state, and active responses. While VAD is idle Atlas retains only a bounded
-500 ms PCM preroll; active speech is kept intact through trailing-silence commit.
-Every assistant text turn and TTS run is logged in SQLite `model_runs`.
-
-### Realtime retrieval
-
-Auto retrieval is deterministic and does not spend an extra LLM call on tool
-planning. Questions referring to earlier meetings, recordings, transcripts, or
-voice chats search the local FTS5 indexes. Explicit web requests and clearly
-time-sensitive questions search the configured web provider. Select a fixed
-scope in the dashboard or Voice Studio to force Recordings, Uploads, Past voice
-chats, Web, or Local + web for a turn.
-
-Enable the existing local SearXNG endpoint with:
-
-```bash
-export ATLAS_VOICE_WEB_SEARCH_ENABLED=true
-export ATLAS_VOICE_WEB_SEARCH_PROVIDER=searxng
-export ATLAS_VOICE_WEB_SEARCH_BASE_URL=http://127.0.0.1:8888/search
-export ATLAS_VOICE_WEB_SEARCH_TIMEOUT=1.5
-export ATLAS_VOICE_WEB_SEARCH_MAX_RESULTS=4
-```
-
-SearXNG is local software but not a local web index: it forwards the query to
-external engines. Voice Studio labels this as web opt-in, the privacy report
-adds `web_search_egress`, and retrieved page snippets are treated as untrusted
-data. Atlas does not fetch arbitrary result pages on the realtime path.
-
-The realtime socket emits `response.retrieval.started` and
-`response.retrieval.done`. The done event includes local/web result counts,
-latency, cache state, a bounded error, and sanitized web source metadata. Search
-latency is also logged as a `web_search` model run without copying the query into
-the audit row.
-
-Realtime end-of-turn detection emits `input_audio_buffer.speech_started` after
-enough voiced audio and automatically commits after trailing silence with
-`input_audio_buffer.speech_stopped` and `input_audio_buffer.committed`. Streaming
-STT clients can attach `transcript_delta` to each append; Atlas accumulates it and
-reuses it on commit. Explicit container audio is still accepted but requires an
-explicit commit because server energy VAD operates on PCM16.
-Tune the energy detector with:
-
-```bash
-export ATLAS_VOICE_REALTIME_VAD_ENABLED=true
-export ATLAS_VOICE_REALTIME_VAD_THRESHOLD=500
-export ATLAS_VOICE_REALTIME_VAD_MIN_SPEECH_MS=160
-export ATLAS_VOICE_REALTIME_VAD_SILENCE_MS=420
-```
-
-A minimal text event looks like:
+Send a typed turn as one event.
 
 ```json
 {"type":"input_text","text":"Hello Atlas"}
 ```
 
-For development without local models, set:
+Clients can also send `conversation.item.create` followed by `response.create`. For microphone input, send mono, signed 16-bit samples in `input_audio_buffer.append`. The default sample rate is 24 kHz. The browser requests echo cancellation and noise suppression. Atlas keeps a short buffer from before speech detection to preserve the first word. It emits `input_audio_buffer.speech_started` when it detects a speaker. After the configured pause, it emits `input_audio_buffer.speech_stopped` and commits the turn. Clients can also end the turn with `input_audio_buffer.commit`. Use an explicit commit for container audio such as a WAV file. Clients that already have a transcript can supply `transcript_delta` with an append.
 
-```bash
-export ATLAS_VOICE_STUB_MODE=true
-```
+Read `response.text.delta` for streamed text. Read `response.audio.delta` for audio. With Phonon, the browser requests `pcm16` and plays consecutive sample blocks. Clients that request the default format receive one playable WAV file per phrase. On a spoken interruption or a new typed turn, discard queued audio for the previous reply. Clients can send `response.cancel` to interrupt manually. Atlas replies with `response.cancelled` for active work or `response.interrupted` when no reply is running.
 
-Realtime speech-to-text uses a local fallback chain. With defaults, Atlas first tries Hyprwhspr when a local endpoint or CLI is available, then tries `faster-whisper`, then the configured `ATLAS_VOICE_ASR_PROVIDER`. To make fallback behavior explicit:
+When a model requests a tool, Atlas emits `response.tool_call.created` and checks its local permission rules. The next event identifies a ready, denied, or pending action. An unknown tool is denied. A tool that changes data or has the `confirm` policy requires confirmation. The direct voice profile can also require confirmation for every call. A ready event reports a permitted request. The client or a separate runtime must execute the tool.
 
-```bash
-export ATLAS_VOICE_REALTIME_ASR_PREFER_HYPRWHSPR=true
-export ATLAS_VOICE_REALTIME_ASR_FALLBACK_PROVIDER=faster-whisper
-export ATLAS_VOICE_FASTER_WHISPER_MODEL=large-v3-turbo
-```
+### Recognize and synthesize speech
 
-Use `ATLAS_VOICE_ASR_PROVIDER=faster-whisper` to make faster-whisper the direct batch and playground ASR provider too. On Jetson, benchmark `large-v3-turbo` and `distil-large-v3` with `scripts/smoke-benchmark-asr.sh` before making the model permanent.
+The standard speech service uses Moonshine Base for complete English turns and Phonon 31M for streamed speech output. Moonshine v2 Medium can process audio during capture over a direct local WebSocket. Start the service with Medium and set `ATLAS_STREAMING_ASR_URL` in Atlas as described in the speech guide. If the live recognition connection fails, Atlas retries the completed turn over HTTP. Parakeet is another option for completed turns. KittenTTS can synthesize a complete sentence. Restart Atlas after changing its configuration. [Model selection and settings](../voice/README.md)
 
-Benchmark simultaneous local LLM and TTS load after the Qwen endpoint and the
-configured direct voice TTS provider are running:
+To test the full path from the end of speech to the first playable audio, use the microphone turn benchmark. It covers turn detection, recognition, chat, and speech generation. For a separate load test that runs a chat request and speech synthesis at the same time, use the following command. It reports both component times and writes generated audio under `data/artifacts/voice-stack-benchmark`. [Complete turn benchmark](../benchmarks/local-voice-mac.md)
 
-```bash
+```sh
 atlas-voice benchmark-voice-stack --rounds 5 --json
 ```
 
-The command uses the direct voice profile, runs a local model prompt and a TTS
-synthesis request concurrently, writes returned audio under
-`data/artifacts/voice-stack-benchmark`, and reports per-round LLM latency, TTS
-latency, audio bytes, max RSS, and component-specific errors. Run it with
-`ATLAS_VOICE_TTS_PROVIDER=faster-qwen3-tts` for the primary sidecar and with
-`ATLAS_VOICE_TTS_PROVIDER=piper` when comparing the fallback path.
+### Search during a conversation
 
-## Phase 3: Voice Studio
+With automatic search, Atlas looks for earlier meetings, recordings, transcripts, and voice chats in its local SQLite search indexes. Choose a source in the message box to restrict a turn to recordings, uploads, past voice chats, web results, or local and web results.
 
-Open the assistant console at:
+Web search is off in the example settings. To use a local SearXNG service, add these settings to the Atlas `.env` file and restart Atlas. SearXNG sends queries to its configured external engines. Atlas treats returned snippets as untrusted data.
 
-```text
-http://127.0.0.1:8787/voice
+```dotenv
+ATLAS_VOICE_WEB_SEARCH_ENABLED=true
+ATLAS_VOICE_WEB_SEARCH_PROVIDER=searxng
+ATLAS_VOICE_WEB_SEARCH_BASE_URL=http://127.0.0.1:8888/search
+ATLAS_VOICE_WEB_SEARCH_TIMEOUT=1.5
+ATLAS_VOICE_WEB_SEARCH_MAX_RESULTS=4
 ```
 
-Voice Studio is the focused realtime surface. Desktop keeps the animated call
-object and typed composer beside a live Conversation panel; narrow screens move
-that panel into the Transcript tab. Start call requests microphone access and
-begins PCM capture. The central canvas responds to browser microphone RMS while
-the user speaks and to the response audio analyser while Atlas speaks.
+The connection emits `response.retrieval.started` and `response.retrieval.done`. The final event includes source counts, elapsed time, cache state, and source details. Atlas logs the search time in `model_runs`. The privacy report identifies outgoing web searches as `web_search_egress`.
 
-The bottom transport provides stable start/end, mic, pause, private, interrupt,
-playback, and volume controls. Barge-in clears queued response audio and cancels
-the active response task. The typed composer remains available when the mic is
-muted, and the transcript surfaces input, response text, tool calls, confirmation
-requirements, and recoverable errors without leaving the call surface.
+## Privacy and service health
 
-The TTS, STT, and model playground APIs remain available at
-`POST /api/voice/playground/tts`, `POST /api/voice/playground/stt`, and
-`POST /api/voice/playground/model`; their runs are logged in `model_runs`.
-Static UI contracts and Playwright checks cover neutral theme tokens, fixed
-transport geometry, canvas rendering, mobile transcript switching, and overflow.
+Run the local privacy checks. Use **Settings** → **Background listening** to select **Listening**, **Paused**, or **Private** for the ambient listener. Atlas records changes as `assistant.mode` events. The call controls in Voice Studio apply to the current call.
 
-## Phase 6: Ambient Listener MVP
+```sh
+atlas-voice privacy status
+atlas-voice privacy audit-egress
+curl -fsS http://127.0.0.1:8787/api/assistant/privacy | python -m json.tool
+curl -fsS http://127.0.0.1:8787/api/assistant/health | python -m json.tool
+```
 
-Process one file:
+Use `GET /api/status` for hardware, models, and listeners. The assistant health response includes component status, audio settings, the connection path, and issues. A speech output failure can leave the service in a degraded state while text replies remain available.
 
-```bash
+Set `SESSION_ID` to the identifier from **Voice settings** → **Privacy and sessions**. Preview the matching sessions before deleting them. Add `--yes` to delete matching sessions, utterances, assistant turns, and associated files. Atlas writes a local `privacy.purge` event. Other filters include `--keyword`, `--person`, `--date`, `--before`, `--after`, and `--mode`. [Storage and privacy](ARCHITECTURE.md#storage-and-privacy)
+
+```sh
+atlas-voice privacy purge --session "$SESSION_ID"
+atlas-voice privacy purge --session "$SESSION_ID" --yes
+```
+
+## Optional ambient listener
+
+The ambient listener records files or microphone segments separately from a Voice Studio call. The optional recording worker processes file uploads and produces speaker labels and notes. Install the worker dependencies for long recordings. [Recording worker](ARCHITECTURE.md#recording-worker)
+
+Process one meeting file.
+
+```sh
 atlas-voice ambient --source /path/to/audio.wav --mode meeting --once
 ```
 
-Capture a local microphone chunk through `ffmpeg`/ALSA:
+On Linux, use the ALSA device name for your microphone. The following examples capture one segment and test a Logitech BRIO microphone. Speak a known phrase during the test. The test checks that FFmpeg can capture audio and the configured recognizer returns text.
 
-```bash
+```sh
 atlas-voice ambient --source mic --mic-device plughw:2,0 --mode ambient --once --chunk-seconds 10
-```
-
-Validate Logitech BRIO capture with the configured real ASR provider:
-
-```bash
 ATLAS_VOICE_STUB_MODE=false atlas-voice validate-brio --device plughw:2,0 --seconds 5
 ```
 
-Speak a known phrase during the capture window. The validation command fails if
-stub mode is enabled, if ALSA/`ffmpeg` cannot capture from the device, or if
-ASR returns an empty transcript. Use
-`--allow-stub` only for command smoke tests, not for real mic validation.
+Set `ATLAS_VOICE_AMBIENT_VAD_PROVIDER` to select how the ambient listener finds speech. The `auto` setting uses a healthy Hyprwhspr detector at `ATLAS_VOICE_HYPRWHSPR_VAD_ENDPOINT` when one is configured. The default fallback is a local energy detector. The listener skips capture in `paused` or `private` mode. Set `ATLAS_VOICE_AMBIENT_MODE` in the environment or use **Settings** → **Background listening**.
 
-Ambient mode stores sessions in `ambient_sessions` and transcripts in
-`utterances`. Ambient segmentation uses `ATLAS_VOICE_AMBIENT_VAD_PROVIDER`; the
-default `auto` mode tries a healthy Hyprwhspr VAD endpoint from
-`ATLAS_VOICE_HYPRWHSPR_VAD_ENDPOINT` and falls back to local energy VAD. Use
-`ATLAS_VOICE_AMBIENT_VAD_FALLBACK_PROVIDER=energy` on Jetson so competing GPU or
-sidecar load cannot break capture. Each stored ambient utterance runs through a
-deterministic local
-intent/sensitivity classifier before persistence. Wake words and command phrases
-mark the utterance as assistant-directed, meeting mode stores `shared_meeting`,
-personal reminder language stores `personal`, and secret/legal/medical-style
-terms store `private_sensitive`. The `/voice` Ambient Timeline shows the latest
-utterance routing and sensitivity label next to each session. When the ASR
-provider returns speaker-aware segments or diarization turns, the best available
-speaker label is stored on the utterance as `speaker`; providers without speaker
-metadata keep the default user label. Search and delete ambient sessions through
-the local API:
+Atlas stores ambient sessions and transcripts in SQLite. Local rules label speech directed at the assistant, meeting content, personal reminders, and sensitive material. Atlas saves speaker labels when the recognizer supplies them. Open **Voice settings** → **Privacy and sessions** → **Ambient Timeline** to review these labels.
 
-```bash
-curl 'http://127.0.0.1:8787/api/ambient/sessions?q=launch'
-curl -X DELETE 'http://127.0.0.1:8787/api/ambient/sessions/<session_id>'
+Use the session list to find a session identifier. Set `SESSION_ID` to the identifier before you use the session commands in this guide. The assistant sessions route lists direct conversations. Add `?mode=all` to include ambient and meeting sessions.
+
+```sh
+curl -fsS http://127.0.0.1:8787/api/assistant/sessions | python -m json.tool
+curl -fsS 'http://127.0.0.1:8787/api/ambient/sessions?q=launch'
 ```
 
-The delete endpoint removes the session with cascaded utterances and assistant
-turns, removes retained ambient artifacts when present, and logs an
-`ambient.delete` privacy event. Raw audio is deleted after
-transcription unless
-`ATLAS_VOICE_AMBIENT_RETAIN_AUDIO=true`, `--retain-audio`, or a positive
-`ATLAS_VOICE_AMBIENT_RAW_AUDIO_RETENTION_DAYS` value is set. Transcript
-retention is indefinite by default; set
-`ATLAS_VOICE_AMBIENT_TRANSCRIPT_RETENTION_DAYS` to purge older ambient sessions.
-Preview or apply configured retention windows with:
+To delete one ambient session, use the following command. It removes the session, utterances, assistant turns, and retained session files. Atlas records an `ambient.delete` event.
 
-```bash
+```sh
+curl -X DELETE "http://127.0.0.1:8787/api/ambient/sessions/$SESSION_ID"
+```
+
+By default, Atlas deletes ambient audio after transcription and keeps the transcript. To retain audio, use `--retain-audio` or set `ATLAS_VOICE_AMBIENT_RETAIN_AUDIO=true`. You can also set a positive number of days in `ATLAS_VOICE_AMBIENT_RAW_AUDIO_RETENTION_DAYS`. Use `ATLAS_VOICE_AMBIENT_TRANSCRIPT_RETENTION_DAYS` to set a time limit on stored transcripts. Preview a retention run before applying it.
+
+```sh
 atlas-voice privacy retention
 atlas-voice privacy retention --yes
 ```
 
-Use `private` or `paused` modes when capture should be skipped and logged as a
-local privacy event. File inputs skip transcription/storage, and microphone mode
-returns before invoking `ffmpeg`/ALSA capture. Set these from the dashboard
-Assistant mode segmented control or by exporting `ATLAS_VOICE_AMBIENT_MODE=private`
-or `paused`.
+## Coaching and memory
 
-Recent direct voice sessions are available at:
+Open **Voice settings** → **Memory and coaching** to review goals, feedback, and saved memories. You can edit and delete memories, create a goal, and mark a goal as completed or archived. Goals can have a target date, a metric, and a next action.
 
-```bash
-curl -fsS http://127.0.0.1:8787/api/assistant/sessions | python -m json.tool
-```
+The memory extraction commands recognize explicit phrases such as “remember that” and “I prefer.” They use local rules. Choose the command for the source of the session. Each command previews its changes. Add `--yes` to store the results.
 
-Use `mode=all` to include ambient and meeting sessions in the same shape.
-Recent ambient sessions are available at:
-
-```bash
-curl -fsS http://127.0.0.1:8787/api/ambient/sessions | python -m json.tool
-```
-
-## Phase 7: Coaching And Memory Storage Groundwork
-
-Atlas now has local SQLite storage for coaching goals, feedback events, and
-long-term memory items. Goal
-records keep title, description, status, target date, metric, metadata, and
-completion timestamps. Feedback events can link to a goal and ambient/direct
-voice session, with category, score, evidence reference, message, metadata, and
-timestamps in the local database. Memory items keep kind, title, text, source
-type/id, importance, confidence, validity timestamps, and local audit timestamps.
-
-Programmatic memory storage is available through `Database.create_memory_item`,
-`Database.get_memory_item`, and `Database.list_memory_items`. Local retrieval uses
-SQLite FTS5 through `Database.search_memory_items`, filtering out memories outside
-their validity window and ranking matches locally without an external service.
-Optional local vector retrieval is available through
-`Database.upsert_memory_vector(...)` and
-`Database.search_memory_items_by_vector(...)`; install `atlas-voice[vector]` to
-make deployments ready for native `sqlite-vec` acceleration while retaining the
-portable SQLite fallback used by tests and lightweight Jetson setups. Ambient,
-meeting, and direct voice sessions can extract explicit durable memory cues
-locally without calling a large LLM for every utterance:
-
-```bash
-atlas-voice memory extract-ambient --session <session_id>
-atlas-voice memory extract-ambient --session <session_id> --yes
-atlas-voice memory extract-direct --session <session_id>
-atlas-voice memory extract-direct --session <session_id> --yes
-```
-
-The commands are dry-run by default and currently store explicit cues such as
-`remember that ...` and `I prefer ...` as local memory items. Ambient and direct
-voice memories use separate source types so future retention controls can filter
-them independently. The `/voice` inspector shows recent memory items with inline
-edit and delete controls; edits update the local FTS index immediately, and
-programmatic vector upserts can keep semantic retrieval in sync with the same
-local memory lifecycle.
-
-Generate local daily or weekly coaching summaries from captured ambient and
-direct voice sessions with:
-
-```bash
+```sh
+atlas-voice memory extract-ambient --session "$SESSION_ID"
+atlas-voice memory extract-direct --session "$SESSION_ID"
 atlas-voice coaching daily --date 2026-07-03
-atlas-voice coaching daily --date 2026-07-03 --yes
 atlas-voice coaching weekly --week-start 2026-07-06
-atlas-voice coaching weekly --week-start 2026-07-06 --yes
-```
-
-The commands are dry-run by default. Confirmed daily runs store one idempotent
-`coaching.daily_summary` feedback event per date. Confirmed weekly runs store one
-idempotent `coaching.weekly_summary` feedback event per week start date. Both
-include session counts, question ratio, commitment count, local notes, and a
-suggested focus without calling an external service.
-
-Track local conversation signals for a captured ambient, meeting, or direct voice
-session with:
-
-```bash
-atlas-voice coaching signals --session <session_id>
-atlas-voice coaching signals --session <session_id> --yes
-```
-
-Confirmed runs store one idempotent `coaching.conversation_signals` feedback event
-per session with clarity, concision, user and assistant word counts,
-talk/listen ratio, question ratio, open-question count and ratio, affirmation
-count and ratio, reflection count and ratio, summary count and ratio, change-talk
-and sustain-talk counts and ratios, autonomy-respecting and directive suggestion
-counts, autonomy-support ratio, follow-through, commitment, interruption count,
-overlap count, combined interruption/overlap count and ratio, hedging count and
-ratio, and actionable-next-step metrics derived locally from utterance
-timing/text and assistant turn text.
-
-Track local writing signals from pasted text or a UTF-8 text file with:
-
-```bash
+atlas-voice coaching signals --session "$SESSION_ID"
 atlas-voice coaching writing --text "Please approve the launch plan by Friday."
 atlas-voice coaching writing --file ./note.txt --label "Launch note"
-atlas-voice coaching writing --file ./note.txt --label "Launch note" --yes
 ```
 
-Confirmed runs store one idempotent `coaching.writing_signals` feedback event
-per normalized text hash and optional label. Metrics include clarity, concision,
-structure, specificity, audience fit, ask/action clarity, tone, hedging, and
-repeated phrasing. The stored metadata keeps the hash, label, and signal scores;
-it does not duplicate the full analyzed text.
+Daily and weekly summaries include session counts, questions, commitments, notes, and a suggested focus. The conversation report counts words, questions, interruptions, and overlaps. It also reports signals such as hedging and follow-through. The writing report covers clarity, structure, tone, and the requested action. It stores a hash of the input with the scores. Repeating a confirmed run for the same reporting period, session, or writing sample reuses its feedback record.
 
-Review progress over time in the Voice inspector or as JSON:
+Use the local API to review progress, goals, and privacy events.
 
-```bash
-curl http://127.0.0.1:8787/api/coaching/progress
+```sh
+curl -fsS http://127.0.0.1:8787/api/coaching/progress
+curl -fsS 'http://127.0.0.1:8787/api/coaching/goals?status=all'
+curl -fsS http://127.0.0.1:8787/api/privacy/events
 ```
 
-The `/voice` Coaching panel shows a local progress dashboard with average
-clarity, concision, talk/listen ratio, question ratio, open-question ratio,
-affirmation ratio, reflection ratio, summary ratio, change-talk ratio,
-sustain-talk ratio, autonomy-support ratio, interruption/overlap ratio, hedging
-ratio, ask/action clarity, and recent coaching events derived from stored
-feedback events. Talk/listen ratio is shown as assistant words to user words, for
-example `0.42:1`. Question ratio is the share of user utterances that contain at
-least one question. Reflection ratio is the share of user utterances that match
-local reflection-language patterns. Interruptions/overlap combines explicit
-interruption markers with timed utterances from different speakers that overlap.
-Hedging ratio is the share of user utterances containing local hedging-language
-patterns.
-The API is bounded to recent events and does not trigger model work.
+For integrations, `Database.create_memory_item`, `get_memory_item`, and `list_memory_items` provide local memory access. `search_memory_items` uses SQLite full-text search and applies each item's validity dates. Use `upsert_memory_vector` and `search_memory_items_by_vector` to store and search numeric representations of memories. The optional `vector` dependency group includes `sqlite-vec`. Use `Database.record_skill_score` and `list_skill_scores` for goal and metric history.
 
-Manage coaching goals in the Voice inspector or as JSON:
+## Profiles and local actions
 
-```bash
-curl http://127.0.0.1:8787/api/coaching/goals
-curl 'http://127.0.0.1:8787/api/coaching/goals?status=all'
+Copy `config/atlas.assistant.example.yaml` to `config/atlas.assistant.yaml` to customize the profiles. Atlas loads its environment settings and then applies explicit profile overrides. The `direct_voice` profile controls the live interface and playground. The `ambient` profile sets the source, mode, and capture duration for the optional listener. Its command-line options take precedence. The `reflection` and `summarization` profiles can select separate models for recording work. A named chat profile must point to a model your server can serve. [Configuration example](../config/atlas.assistant.example.yaml)
+
+Use `config/prompts/*.yaml` for prompt definitions and rubrics, and `config/tools/*.yaml` for tool names, parameters, handlers, and permission policies. Applications can read these registries with `load_prompt_registry()` and `load_tool_registry()`. Set `ATLAS_VOICE_PROMPTS_DIR` or `ATLAS_VOICE_TOOLS_DIR` to use another directory.
+
+## Optional Jetson speech providers
+
+Existing installations can select a local recognition provider in the direct voice profile. The `local-http` provider sends direct calls to the selected speech service. For other providers, a configured and healthy Hyprwhspr endpoint or command can take priority when `ATLAS_VOICE_REALTIME_ASR_PREFER_HYPRWHSPR=true`. Atlas then tries `ATLAS_VOICE_REALTIME_ASR_FALLBACK_PROVIDER` and the configured recognizer. Use `ATLAS_VOICE_HYPRWHSPR_ENDPOINT` and `ATLAS_VOICE_HYPRWHSPR_HEALTH_URL` for an existing service, or `ATLAS_VOICE_HYPRWHSPR_CLI` for a local executable. Use `scripts/smoke-benchmark-asr.sh` with the worker environment to compare installed recognition providers.
+
+The optional Qwen3 speech service runs on a Jetson GPU. Install the worker environment and the Qwen speech dependencies from the Atlas checkout.
+
+```sh
+scripts/install-gpu-venv.sh
+scripts/install-qwen-tts.sh
 ```
 
-The `/voice` Coaching Goals panel lists active goals, target dates, tracked
-metrics, next actions, latest feedback scores, and feedback counts. The panel can
-create goals and mark them completed or archived without starting model work.
+To use the 0.6B CustomVoice model with the Aiden voice, set these values in the Jetson service configuration and in the Atlas `.env` used for calls. These loopback addresses assume both processes share a host or a forwarded port. Keep the speech recognition service available for input. Restart Atlas after changing its settings.
 
-Review recent privacy events in the Voice inspector or as JSON:
-
-```bash
-curl http://127.0.0.1:8787/api/privacy/events
+```dotenv
+ATLAS_VOICE_TTS_PROVIDER=faster-qwen3-tts
+ATLAS_TTS_BASE_URL=http://127.0.0.1:8008/v1/audio/speech
+ATLAS_TTS_HEALTH_URL=http://127.0.0.1:8008/health
+ATLAS_TTS_MODEL=Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice
+ATLAS_TTS_VOICE=Aiden
 ```
 
-The `/voice` Privacy panel shows local-only status, severity counts, recent
-privacy audit/purge/retention events, and compact metadata summaries. The view is
-read-only and uses bounded recent event queries.
+Start the optional service in one terminal. In another terminal, check its health and generate a test file. The initial run downloads model files and can take several minutes.
 
-Developer-facing coaching score storage is available through the local database
-API. `Database.record_skill_score(...)` writes bounded progress measurements to
-`skill_scores` with optional goal linkage, domain, metric, score value, evidence
-count, and reporting period. Use `Database.list_skill_scores(...)` to retrieve
-scores by goal, domain, or metric for future dashboards and reports.
+```sh
+scripts/run-local-service.sh tts
+```
 
-Assistant profile provider selection is resolved from explicit values in
-`config/atlas.assistant.yaml` after `.env` is loaded. The merged built-in profile
-defaults remain visible for status and validation, but only keys present in the
-local assistant config file override environment settings. Direct voice profile
-settings drive the `/voice` console, realtime websocket ASR/LLM/TTS calls, and
-voice playground endpoints. Ambient profile settings drive `atlas-voice ambient`
-when CLI flags do not provide a more specific source, mode, or capture option.
-Use `stt_provider` or `asr_provider` for ASR, `stt_model` or `asr_model` for ASR
-models, `vad_provider` and `vad_fallback_provider` for ambient segmentation,
-`diarization_provider` for reflection/processing, `tts_provider`,
-`tts_base_url`, and `tts_model` for local speech output, and `source`, `mode`,
-`chunk_seconds`, and related ambient keys for ambient capture behavior.
+```sh
+curl -fsS http://127.0.0.1:8008/health | python -m json.tool
+.venv-gpu/bin/atlas-voice validate-tts-sidecar --output-dir ./data/artifacts/tts-validation
+```
 
-Local prompt and rubric registry files live in `config/prompts/*.yaml`. Each file
-defines a `prompts` mapping with id, name, domain, system text, user text, and an
-optional rubric mapping. Load prompts programmatically with
-`load_prompt_registry()` or point `ATLAS_VOICE_PROMPTS_DIR` at another directory
-for deployment-specific overrides.
-
-Local tool definition and permission files live in `config/tools/*.yaml`. Each
-file defines a `tools` mapping with id, name, description, handler, mutating flag,
-permission policy (`allow`, `confirm`, or `deny`), and parameter descriptions.
-Load tools with `load_tool_registry()` or set `ATLAS_VOICE_TOOLS_DIR` for
-deployment-specific allow/confirmation policy overrides. Realtime tool calls use
-this registry as the local policy source: `allow` non-mutating tools can be marked
-ready, `confirm` or mutating tools require confirmation, and `deny` or unknown
-tools are blocked with `response.tool_call.denied`. Tool execution remains a
-separate runtime concern.
-
-## Jetson Operating Notes
-
-Direct voice uses the built-in `qwen-voice` profile for fast local replies. That
-profile defaults to `qwen2.5-7b-instruct`, `max_tokens=800`, and a
-`warm_optional` load policy so it can be kept warm only when capacity allows.
-Ambient capture uses the deterministic rule-based classifier first so the
-always-on lane does not call Qwen 27B for every utterance. The
-`small-classifier` profile remains available for a later model-backed classifier
-or deployment override; it defaults to `qwen2.5-0.5b-instruct`, `max_tokens=256`,
-and a `hot_optional` load policy. Override either profile under `llm_profiles` if
-the Jetson image uses different local model names.
-
-Recording summarization uses the built-in `summarization` profile, which points
-at the `qwen-summary` LLM profile. By default `qwen-summary` uses
-`qwen-27b-instruct` with an on-demand load policy so batch summaries can use the
-local Qwen 27B server without keeping that model hot for realtime voice. Set the
-summary model and endpoint from the dashboard runtime settings form, or override
-`llm_profiles.qwen-summary.model`, `base_url`, `temperature`, and `max_tokens` in
-`config/atlas.assistant.yaml`.
-
-The reflection profile uses the built-in `qwen-deep` LLM profile for on-demand
-deep reasoning. By default that profile also points at `qwen-27b-instruct` and is
-tagged for deep coaching, complex reasoning, weekly reviews, and direct
-questions. Realtime direct voice does not inherit either heavy model unless its
-own profile explicitly selects it.
-
-
-Hyprwhspr is the primary always-on STT target only after a reliability probe
-passes. Ambient capture and realtime voice both use this low-latency ASR chain,
-so a busy or unavailable Hyprwhspr sidecar does not break microphone capture. For
-socket mode, set `ATLAS_VOICE_HYPRWHSPR_ENDPOINT` plus
-`ATLAS_VOICE_HYPRWHSPR_HEALTH_URL`; Atlas checks the health URL before putting
-Hyprwhspr first. For CLI mode, set `ATLAS_VOICE_HYPRWHSPR_CLI`; Atlas runs a
-short `--version` probe before using it as primary. If either probe fails, ASR
-falls back to `ATLAS_VOICE_REALTIME_ASR_FALLBACK_PROVIDER` and then the
-configured ASR provider. Ambient utterances and `model_runs` store the provider
-that actually handled each segment, which makes Jetson latency and fallback
-behavior auditable after a run.
-
-Keep the always-on path lightweight. Do not keep Qwen 27B, high-quality ASR,
-diarization, and TTS hot unless memory and swap remain stable. Watch
-`/api/assistant/health`, `/api/status`, and `model_runs` latency after each model
-change. If another process consumes memory or GPU, Atlas should keep reporting
-component health and skip optional audio output rather than dropping text replies.
+Piper is another local speech output option. Set `ATLAS_VOICE_TTS_PROVIDER=piper`, `ATLAS_VOICE_PIPER_EXECUTABLE` to the executable, and `ATLAS_VOICE_PIPER_VOICE` to the installed voice file. Restart Atlas. To use simulated responses during development, set `ATLAS_VOICE_STUB_MODE=true`. Disable it before measuring recognition or voice performance.

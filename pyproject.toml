@@ -32,6 +32,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+vad = ["numpy>=1.26,<3", "sherpa-onnx==2.0.4", "soxr==1.2.0"]
 worker = [
   "whisperx>=3.3",
   "faster-whisper>=1.1",

@@ -34,7 +34,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from atlas_voice.assistant_config import load_assistant_config
-from atlas_voice.config import Settings, dotenv_path
+from atlas_voice.config import VAD_MIN_SPEECH_MS, Settings, dotenv_path
 from atlas_voice.database import Database, row_to_dict
 from atlas_voice.exporter import export_payload, export_recording
 from atlas_voice.live_transcription import LiveTranscription
@@ -67,6 +67,7 @@ from atlas_voice.realtime import (
 from atlas_voice.retrieval import build_focused_recording_context
 from atlas_voice.speech_stream import SpeechStream
 from atlas_voice.status import assistant_health as collect_assistant_health
+from atlas_voice.speech_detection import session_detector
 from atlas_voice.status import runtime_status as collect_runtime_status
 from atlas_voice.storage import safe_filename
 from atlas_voice.summarizer import get_template, list_templates, summary_to_sections
@@ -1836,6 +1837,15 @@ async def realtime_websocket(websocket: WebSocket) -> None:
         await _send_realtime_error(websocket, f"Voice profile configuration is invalid: {exc}")
         await websocket.close(code=1011)
         return
+    try:
+        detector, detector_warning = await asyncio.to_thread(session_detector, realtime_settings)
+    except (ValueError, OSError, RuntimeError) as exc:
+        await _send_realtime_error(websocket, f"Speech detection setup failed. {exc}")
+        await websocket.close(code=1011)
+        return
+    min_speech_ms = (
+        VAD_MIN_SPEECH_MS if detector_warning else realtime_settings.realtime_vad_min_speech_ms
+    )
     realtime_settings.ensure_directories()
     db.initialize()
     session_id = db.create_ambient_session(
@@ -1848,6 +1858,7 @@ async def realtime_websocket(websocket: WebSocket) -> None:
     state = RealtimeTurnState(
         sample_rate=realtime_settings.realtime_audio_sample_rate,
         channels=realtime_settings.realtime_audio_channels,
+        detector=detector,
     )
     live_asr: LiveTranscription | None = None
     pcm_output = False
@@ -1872,9 +1883,12 @@ async def realtime_websocket(websocket: WebSocket) -> None:
             "output_audio_format": "wav" if _tts_outputs_audio(tts_provider) else "none",
             "input_audio_vad": {
                 "enabled": realtime_settings.realtime_vad_enabled,
-                "type": "energy",
-                "threshold": realtime_settings.realtime_vad_threshold,
-                "min_speech_ms": realtime_settings.realtime_vad_min_speech_ms,
+                "type": "silero" if detector is not None else "energy",
+                "warning": detector_warning,
+                "threshold": (
+                    detector.threshold if detector is not None else realtime_settings.realtime_vad_threshold
+                ),
+                "min_speech_ms": min_speech_ms,
                 "silence_ms": realtime_settings.realtime_vad_silence_ms,
             },
             "recording_id": None,
@@ -2043,11 +2057,11 @@ async def realtime_websocket(websocket: WebSocket) -> None:
                     enabled=realtime_settings.realtime_vad_enabled,
                     media_type=media_type or state.audio_media_type,
                     energy_threshold=realtime_settings.realtime_vad_threshold,
-                    min_speech_ms=realtime_settings.realtime_vad_min_speech_ms,
+                    min_speech_ms=min_speech_ms,
                     silence_duration_ms=realtime_settings.realtime_vad_silence_ms,
                 )
                 if vad.analyzed and not state.vad_speech_started:
-                    state.retain_recent_pcm(max(realtime_settings.realtime_vad_min_speech_ms, 500))
+                    state.retain_recent_pcm(max(min_speech_ms, 500))
                 if live_asr is not None:
                     live_asr.append(audio_payload)
                 elif (
@@ -2080,9 +2094,7 @@ async def realtime_websocket(websocket: WebSocket) -> None:
                     await _send_realtime_event(
                         websocket,
                         "input_audio_buffer.speech_started",
-                        audio_start_ms=max(
-                            vad.speech_ms - realtime_settings.realtime_vad_min_speech_ms, 0
-                        ),
+                        audio_start_ms=max(vad.speech_ms - min_speech_ms, 0),
                     )
                     await cancel_active_response("barge_in")
                 if vad.end_of_turn:
