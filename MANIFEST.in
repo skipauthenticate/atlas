@@ -1,0 +1,28 @@
+# Publish checkout assets by name. Local settings, models, and recordings can live beside them.
+include .env.example .dockerignore .gitignore Dockerfile docker-compose.yml setup.sh
+include CODE_OF_CONDUCT.md CONTRIBUTING.md SECURITY.md plan.md
+include .github/ISSUE_TEMPLATE/bug_report.md .github/ISSUE_TEMPLATE/feature_request.md
+include .github/PULL_REQUEST_TEMPLATE.md .github/workflows/ci.yml
+include config/atlas.assistant.example.yaml config/prompts/default.yaml config/tools/default.yaml
+include config/voice-models.example.ini
+include requirements/voice-model-benchmark-report.txt
+include deploy/systemd/atlas-voice-llm.service.in
+include docs/AMBIENT_ASSISTANT_RESEARCH.md docs/ARCHITECTURE.md docs/ASSISTANT_FEATURE_GUIDE.md
+include docs/DESIGN_SYSTEM.md docs/JETSON_SPEECH_PIPELINE_RESEARCH_2026.md
+include docs/LOCAL_LLM_ROUTER_SERVICE.md docs/PIPELINE_BENCHMARKING.md
+include docs/VOICE_MODEL_BENCHMARK_REPORTING.md docs/VOICE_MODEL_PROFILES_RESEARCH_2026.md
+include docs/VOICE_RETRIEVAL_RESEARCH.md docs/assets/voice-studio.png
+include benchmarks/README.md benchmarks/build_voice_model_quality_context.py
+include benchmarks/call_audio_probe.js benchmarks/check_call_flow.py benchmarks/local-voice-mac.json
+include benchmarks/local-voice-mac.md benchmarks/measure_voice_turns.py
+include benchmarks/speech-detection-mac.json benchmarks/voice_model_quality_v1.jsonl
+include benchmarks/voice_model_quality_v1.md benchmarks/voice_model_smoke_v1.json
+include benchmarks/voice_models_q8_inventory.json
+include scripts/benchmark-llama-model.py scripts/benchmark-voice-models.py
+include scripts/build-voice-model-report.py scripts/check-open-source-ready.sh
+include scripts/install-autostart.sh scripts/install-experimental-asr.sh scripts/install-gpu-venv.sh
+include scripts/install-qwen-tts.sh scripts/install-voice-models.py
+include scripts/review-voice-model-quality.py scripts/run-local-service.sh
+include scripts/score-voice-model-quality.py scripts/smoke-benchmark-asr.sh scripts/start-local.sh
+include scripts/status-local.sh scripts/stop-local.sh
+include tests/browser_conversation.py tests/pcm_playback.test.mjs

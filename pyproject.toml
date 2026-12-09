@@ -61,7 +61,7 @@ Issues = "https://github.com/skipauthenticate/atlas/issues"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["atlas_voice*"]
+include = ["atlas_voice*", "voice"]
 
 [tool.setuptools.package-data]
 atlas_voice = [
@@ -70,8 +70,9 @@ atlas_voice = [
   "web/static/*.css",
   "web/static/*.js",
   "web/static/icons/*",
-
 ]
+voice = ["README.md", "requirements.txt", "kitten-requirements.txt", "streaming-requirements.txt"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py310"
