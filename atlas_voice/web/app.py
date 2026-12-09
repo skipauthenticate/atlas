@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager, nullcontext, suppress
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 from urllib.parse import quote, urlparse
 
@@ -35,6 +36,9 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from atlas_voice.assistant_config import load_assistant_config
 from atlas_voice.config import VAD_MIN_SPEECH_MS, Settings, dotenv_path
+from atlas_voice.conversation import (
+    is_acknowledgement, is_stop_request, load_turn_detector, needs_continuation, trim_endpoint_silence,
+)
 from atlas_voice.database import Database, row_to_dict
 from atlas_voice.exporter import export_payload, export_recording
 from atlas_voice.live_transcription import LiveTranscription
@@ -63,6 +67,7 @@ from atlas_voice.realtime import (
     synthesize_with_piper,
     synthesize_with_tts_sidecar,
     transcribe_realtime_audio,
+    write_realtime_audio,
 )
 from atlas_voice.retrieval import build_focused_recording_context
 from atlas_voice.speech_stream import SpeechStream
@@ -1816,6 +1821,46 @@ def realtime_connect() -> JSONResponse:
     )
 
 
+CONVERSATION_PAUSE_SECONDS = 1.2
+LONG_OVERLAP_SECONDS = 1.6
+
+
+@dataclass(frozen=True)
+class _DirectRecording:
+    pcm: bytes
+    rate: int
+    channels: int
+    media_type: str | None
+
+    def save(self, directory: Path) -> None:
+        write_realtime_audio(self.pcm, directory, sample_rate=self.rate, channels=self.channels,
+                             media_type=self.media_type)
+
+
+@dataclass(frozen=True)
+class _DirectTurn:
+    text: str
+    provider: str
+    committed_at: float
+    recordings: tuple[_DirectRecording, ...] = ()
+
+    def join(self, next_turn: _DirectTurn) -> _DirectTurn:
+        prefix = self.text.rstrip().rstrip(".?!…").rstrip()
+        return _DirectTurn(f"{prefix} {next_turn.text}", self.provider, self.committed_at,
+                           self.recordings + next_turn.recordings)
+
+
+@dataclass(frozen=True)
+class _Recognition:
+    epoch: int
+    sequence: int
+    turn: _DirectTurn
+    overlap_id: str | None
+    interrupted: bool
+    manual: bool
+    probability: float | None
+
+
 @app.websocket("/v1/realtime")
 async def realtime_websocket(websocket: WebSocket) -> None:
     if not _realtime_websocket_authorized(websocket):
@@ -1861,39 +1906,27 @@ async def realtime_websocket(websocket: WebSocket) -> None:
         detector=detector,
     )
     live_asr: LiveTranscription | None = None
+    conversation_mode = False
+    playback_id: str | None = None
+    dismissed_id: str | None = None
+    overlap_id: str | None = None
+    overlap_bytes = 0
+    overlap_interrupted = False
+    turn_detector_task: asyncio.Task | None = None
+    inbox: asyncio.Queue = asyncio.Queue(maxsize=32)
+    capture_lock = asyncio.Lock()
+    captures: set[asyncio.Task] = set()
+    finishing_recognizers: set[LiveTranscription] = set()
+    capture_epoch = 0
+    capture_sequence = 0
+    held: _DirectTurn | None = None
+    hold_timer: asyncio.Task[None] | None = None
+    hold_version = 0
     pcm_output = False
     active_response_task: asyncio.Task[None] | None = None
     conversation_history: list[dict[str, str]] = []
     source_scope = ""
     selected_recording_id: str | None = None
-
-    await _send_realtime_event(
-        websocket,
-        "session.created",
-        session={
-            "id": session_id,
-            "object": "realtime.session",
-            "model": _public_realtime_model_name(realtime_settings.llm_model),
-            "voice_profile": selected_voice_profile.id,
-            "model_tier": selected_voice_profile.id,
-            "context_budget_chars": selected_voice_profile.context_budget_chars,
-            "voice_profiles": public_voice_profiles(assistant_config),
-            "modalities": ["text", "audio"],
-            "input_audio_format": "pcm16",
-            "output_audio_format": "wav" if _tts_outputs_audio(tts_provider) else "none",
-            "input_audio_vad": {
-                "enabled": realtime_settings.realtime_vad_enabled,
-                "type": "silero" if detector is not None else "energy",
-                "warning": detector_warning,
-                "threshold": (
-                    detector.threshold if detector is not None else realtime_settings.realtime_vad_threshold
-                ),
-                "min_speech_ms": min_speech_ms,
-                "silence_ms": realtime_settings.realtime_vad_silence_ms,
-            },
-            "recording_id": None,
-        },
-    )
 
     async def cancel_active_response(reason: str) -> bool:
         nonlocal active_response_task
@@ -1910,57 +1943,307 @@ async def realtime_websocket(websocket: WebSocket) -> None:
         )
         return True
 
+    async def cancel_speaker(reason: str, response_id: str | None = None) -> bool:
+        nonlocal playback_id, dismissed_id
+        target = response_id or state.active_response_id or playback_id
+        if not target or target == dismissed_id:
+            return False
+        if target == state.active_response_id:
+            if not await cancel_active_response(reason):
+                return False
+        elif target == playback_id or target == state.last_response_id:
+            # Audio can still be playing after the server finishes generation.
+            await _send_realtime_event(
+                websocket, "response.cancelled", response_id=target,
+                response={"id": target, "status": "cancelled"}, reason=reason,
+            )
+        else:
+            return False
+        dismissed_id = target
+        if playback_id == target:
+            playback_id = None
+        return True
+
+    def pause_hold_timer() -> None:
+        nonlocal hold_timer, hold_version
+        hold_version += 1
+        if hold_timer is not None:
+            hold_timer.cancel()
+            hold_timer = None
+
+    def arm_hold_timer() -> None:
+        nonlocal hold_timer
+        pause_hold_timer()
+        if held is not None and not state.vad_speech_started:
+            version = hold_version
+
+            async def wait_for_continuation() -> None:
+                await asyncio.sleep(CONVERSATION_PAUSE_SECONDS)
+                await inbox.put(("timeout", version))
+
+            hold_timer = asyncio.create_task(wait_for_continuation())
+
+    async def clear_capture() -> None:
+        nonlocal capture_epoch, held, overlap_id, overlap_bytes, overlap_interrupted, live_asr
+        capture_epoch += 1
+        held = None
+        overlap_id = None
+        overlap_bytes = 0
+        overlap_interrupted = False
+        pause_hold_timer()
+        for task in captures:
+            task.cancel()
+        await asyncio.gather(*captures, return_exceptions=True)
+        if live_asr is not None:
+            await live_asr.close()
+            live_asr = None
+        for recognizer in tuple(finishing_recognizers):
+            await recognizer.close()
+        finishing_recognizers.clear()
+        state.clear_audio()
+
+    async def send_answer(text: str, provider: str, committed_at: float) -> None:
+        await _handle_realtime_user_text(
+            websocket, session_id=session_id, text=text, source_provider=provider,
+            committed_at=committed_at, transcript_prefix="conversation.item.input_audio_transcription",
+            instructions=instructions, conversation_history=conversation_history,
+            tts_provider=tts_provider, pcm_output=pcm_output, state=state, current_settings=realtime_settings,
+            voice_profile_id=selected_voice_profile.id, context_budget_chars=selected_voice_profile.context_budget_chars,
+            source_scope=source_scope, recording_id=selected_recording_id,
+        )
+
+    async def start_answer(turn: _DirectTurn) -> None:
+        nonlocal active_response_task
+        await cancel_speaker("barge_in")
+        if active_response_task is not None and not active_response_task.done():
+            await cancel_active_response("barge_in")
+        if turn.recordings:
+            directory = _realtime_artifact_dir(session_id, realtime_settings)
+            try:
+                for recording in turn.recordings:
+                    await asyncio.to_thread(recording.save, directory)
+            except OSError as exc:
+                await _send_realtime_error(websocket, f"Could not save the input recording: {_safe_realtime_error(exc)}")
+        active_response_task = asyncio.create_task(send_answer(turn.text, turn.provider, turn.committed_at))
+
     async def commit_audio_buffer(event: dict[str, Any], *, event_type: str) -> None:
-        nonlocal active_response_task, live_asr
+        nonlocal active_response_task, live_asr, overlap_id, overlap_bytes, overlap_interrupted
+        nonlocal capture_sequence, held
+        manual = event_type == "input_audio_buffer.commit"
         committed_at = time.monotonic()
+        detected_speech = state.vad_speech_started
+        endpoint_silence_ms = state.vad_silence_ms
         audio, stored_type = state.commit_audio_with_media_type()
         transcript = state.pop_streaming_transcript()
         text = extract_text_input(event) or transcript
         media_type = event.get("media_type") or event.get("mime_type") or stored_type
         recognizer, live_asr = live_asr, None
         sample_rate, channels = state.sample_rate, state.channels
+        during, interrupted = overlap_id, overlap_interrupted
+        overlap_id, overlap_bytes, overlap_interrupted = None, 0, False
         await _send_realtime_event(websocket, "input_audio_buffer.committed", byte_count=len(audio))
-        await cancel_active_response("barge_in")
 
-        async def answer() -> None:
-            recognized = text
-            provider = "streaming_stt" if transcript else realtime_settings.asr_provider if audio else "text"
-            try:
-                if recognizer is not None and not recognized:
-                    recognized = await recognizer.finish()
-                    if recognized:
-                        provider = "streaming_stt"
-                if not recognized and audio:
-                    recognized, _ = await asyncio.to_thread(
-                        transcribe_realtime_audio, audio, realtime_settings,
-                        _realtime_artifact_dir(session_id, realtime_settings),
-                        sample_rate=sample_rate, channels=channels, media_type=media_type,
-                    )
-            except Exception as exc:
-                await _send_realtime_error(websocket, f"Audio transcription failed: {_safe_realtime_error(exc)}",
-                                           event_type=event_type)
+        if conversation_mode:
+            pause_hold_timer()
+            if manual and not text and not detected_speech and held is not None and not captures:
+                if recognizer is not None:
+                    await recognizer.close()
+                turn, held = held, None
+                await start_answer(turn)
                 return
+            if len(captures) >= 3:
+                arm_hold_timer()
+                if recognizer is not None:
+                    await recognizer.close()
+                await _send_realtime_error(websocket, "Speech recognition is busy. Please repeat that turn.")
+                return
+        else:
+            await cancel_active_response("barge_in")
+        capture_sequence += 1
+        sequence, epoch = capture_sequence, capture_epoch
+        conversational = conversation_mode
+        turn_settings = realtime_settings
+
+        async def recognize():
+            recognized = text
+            provider = "streaming_stt" if transcript else turn_settings.asr_provider if audio else "text"
+            if recognizer is not None and not recognized:
+                recognized = await recognizer.finish()
+                if recognized:
+                    provider = "streaming_stt"
+            recordings = ()
+            if not recognized and audio:
+                def transcribe_segment():
+                    # A cancelled worker releases its private input when native recognition returns.
+                    if conversational:
+                        recognition_audio = audio
+                        content_type = (media_type or "audio/pcm").partition(";")[0].strip().lower()
+                        if not manual and channels == 1 and content_type in ("audio/pcm", "audio/raw"):
+                            recognition_audio = trim_endpoint_silence(
+                                audio, sample_rate, endpoint_silence_ms, keep_ms=25,
+                            )
+                        with TemporaryDirectory(prefix="atlas-turn-") as work:
+                            return transcribe_realtime_audio(
+                                recognition_audio, turn_settings, Path(work), sample_rate=sample_rate,
+                                channels=channels, media_type=media_type,
+                            )[0]
+                    return transcribe_realtime_audio(
+                        audio, turn_settings, _realtime_artifact_dir(session_id, turn_settings),
+                        sample_rate=sample_rate, channels=channels, media_type=media_type,
+                    )[0]
+
+                recognized = await asyncio.to_thread(transcribe_segment)
+                if conversational:
+                    # The direct call retains only the recordings that produce a conversation turn.
+                    recordings = (_DirectRecording(audio, sample_rate, channels, media_type),)
+            return _DirectTurn((recognized or "").strip(), provider, committed_at, recordings)
+
+        async def acoustic_score():
+            content_type = (media_type or "audio/pcm").partition(";")[0].strip().lower()
+            if manual or not audio or channels != 1 or content_type not in ("audio/pcm", "audio/raw"):
+                return None
+            if turn_detector_task is None or not turn_detector_task.done():
+                return None
+            try:
+                model = turn_detector_task.result()
+                if model is None:
+                    return None
+                speech = trim_endpoint_silence(audio, sample_rate, endpoint_silence_ms)
+                return await asyncio.to_thread(model, speech, sample_rate)
+            except Exception:
+                return None
+
+        async def process() -> None:
+            try:
+                async with capture_lock:
+                    if conversational:
+                        readings, probability = await asyncio.gather(recognize(), acoustic_score())
+                    else:
+                        readings, probability = await recognize(), None
+                    if conversational:
+                        await inbox.put(("recognized", _Recognition(
+                            epoch, sequence, readings, during, interrupted, manual, probability,
+                        )))
+                    elif readings.text:
+                        await send_answer(readings.text, readings.provider, committed_at)
+                    else:
+                        await _send_realtime_error(websocket, "input_audio_buffer.commit requires audio or transcript text",
+                                                   event_type=event_type)
+            except Exception as exc:
+                message = f"Audio transcription failed: {_safe_realtime_error(exc)}"
+                if conversational:
+                    await inbox.put(("recognition_error", (epoch, during, message)))
+                else:
+                    await _send_realtime_error(websocket, message, event_type=event_type)
             finally:
                 if recognizer is not None:
                     await recognizer.close()
-            if not recognized:
-                await _send_realtime_error(websocket, "input_audio_buffer.commit requires audio or transcript text",
-                                           event_type=event_type)
-                return
-            await _handle_realtime_user_text(
-                websocket, session_id=session_id, text=recognized, source_provider=provider,
-                committed_at=committed_at, transcript_prefix="conversation.item.input_audio_transcription",
-                instructions=instructions, conversation_history=conversation_history,
-                tts_provider=tts_provider, pcm_output=pcm_output, state=state, current_settings=realtime_settings,
-                voice_profile_id=selected_voice_profile.id, context_budget_chars=selected_voice_profile.context_budget_chars,
-                source_scope=source_scope, recording_id=selected_recording_id,
-            )
+                    finishing_recognizers.discard(recognizer)
 
-        active_response_task = asyncio.create_task(answer())
+        if conversational:
+            if recognizer is not None:
+                finishing_recognizers.add(recognizer)
+            capture = asyncio.create_task(process())
+            captures.add(capture)
+            capture.add_done_callback(captures.discard)
+        else:
+            active_response_task = asyncio.create_task(process())
 
+    async def recognized_fragment(result: _Recognition) -> None:
+        nonlocal held
+        if result.epoch != capture_epoch:
+            return
+        turn = result.turn
+        during = result.overlap_id
+        if not turn.text:
+            if during and not result.interrupted:
+                await _send_realtime_event(websocket, "input_audio_buffer.acknowledged", response_id=during, text="")
+            if held is not None and result.manual:
+                turn, held = held, None
+                await start_answer(turn)
+            else:
+                arm_hold_timer()
+            return
+        speaker = during or playback_id or state.active_response_id
+        if not result.manual and speaker and is_stop_request(turn.text):
+            held = None
+            await cancel_speaker("spoken_stop", speaker)
+            return
+        if not result.manual and during and not result.interrupted and is_acknowledgement(turn.text):
+            await _send_realtime_event(websocket, "input_audio_buffer.acknowledged", response_id=during, text=turn.text)
+            arm_hold_timer()
+            return
+        if during and not result.interrupted:
+            await cancel_speaker("barge_in", during)
+        if held:
+            turn, held = held.join(turn), None
+        if (not result.manual and time.monotonic() - turn.committed_at < 30
+                and needs_continuation(turn.text, result.probability)):
+            held = turn
+            await _send_realtime_event(websocket, "input_audio_buffer.continuation", text=turn.text,
+                                       timeout_ms=int(CONVERSATION_PAUSE_SECONDS * 1000))
+            if result.sequence == capture_sequence and not state.vad_speech_started:
+                arm_hold_timer()
+            return
+        await start_answer(turn)
+
+    async def read_client() -> None:
+        try:
+            while True:
+                await inbox.put(("client", await websocket.receive_json()))
+        except (WebSocketDisconnect, ValueError, RuntimeError):
+            await inbox.put(("disconnect", None))
+
+    reader = asyncio.create_task(read_client())
     try:
+        await _send_realtime_event(
+            websocket,
+            "session.created",
+            session={
+                "id": session_id,
+                "object": "realtime.session",
+                "model": _public_realtime_model_name(realtime_settings.llm_model),
+                "voice_profile": selected_voice_profile.id,
+                "model_tier": selected_voice_profile.id,
+                "context_budget_chars": selected_voice_profile.context_budget_chars,
+                "voice_profiles": public_voice_profiles(assistant_config),
+                "modalities": ["text", "audio"],
+                "input_audio_format": "pcm16",
+                "output_audio_format": "wav" if _tts_outputs_audio(tts_provider) else "none",
+                "input_audio_vad": {
+                    "enabled": realtime_settings.realtime_vad_enabled,
+                    "type": "silero" if detector is not None else "energy",
+                    "warning": detector_warning,
+                    "threshold": (
+                        detector.threshold if detector is not None else realtime_settings.realtime_vad_threshold
+                    ),
+                    "min_speech_ms": min_speech_ms,
+                    "silence_ms": realtime_settings.realtime_vad_silence_ms,
+                },
+                "recording_id": None,
+            },
+        )
+
         while True:
-            event = await websocket.receive_json()
+            kind, event = await inbox.get()
+            if kind == "disconnect":
+                break
+            if kind == "timeout":
+                if event == hold_version and held is not None:
+                    turn, held = held, None
+                    await start_answer(turn)
+                continue
+            if kind == "recognized":
+                await recognized_fragment(event)
+                continue
+            if kind == "recognition_error":
+                epoch, during, message = event
+                if epoch == capture_epoch:
+                    if during:
+                        await _send_realtime_event(websocket, "input_audio_buffer.acknowledged", response_id=during, text="")
+                    await _send_realtime_error(websocket, message)
+                    arm_hold_timer()
+                continue
             event_type = str(event.get("type") or "")
             if event_type == "session.update":
                 try:
@@ -1980,9 +2263,11 @@ async def realtime_websocket(websocket: WebSocket) -> None:
                     continue
                 if "source_context" in event:
                     try:
-                        source_scope = _normalize_realtime_source_scope(
-                            event.get("source_context")
-                        )
+                        next_scope = _normalize_realtime_source_scope(event.get("source_context"))
+                        if conversation_mode and next_scope != source_scope:
+                            await clear_capture()
+                            await cancel_speaker("source_scope_changed")
+                        source_scope = next_scope
                     except ValueError as exc:
                         await _send_realtime_error(
                             websocket,
@@ -2003,12 +2288,18 @@ async def realtime_websocket(websocket: WebSocket) -> None:
                         )
                         continue
                     if next_recording_id != selected_recording_id:
+                        if conversation_mode:
+                            await clear_capture()
+                            await cancel_speaker("recording_scope_changed")
                         await cancel_active_response("recording_scope_changed")
                         conversation_history.clear()
                     selected_recording_id = next_recording_id
                 if selected_recording_id:
                     source_scope = "recordings"
                 if next_voice_profile and next_voice_profile.id != selected_voice_profile.id:
+                    if conversation_mode:
+                        await clear_capture()
+                        await cancel_speaker("voice_profile_changed")
                     await cancel_active_response("voice_profile_changed")
                     selected_voice_profile = next_voice_profile
                     assert next_realtime_settings is not None
@@ -2017,6 +2308,19 @@ async def realtime_websocket(websocket: WebSocket) -> None:
                 instructions = _updated_realtime_instructions(event, instructions)
                 session_options = event.get("session")
                 options = session_options if isinstance(session_options, dict) else event
+                mode = options.get("turn_mode")
+                if mode is not None:
+                    if mode not in ("conversation", "immediate"):
+                        await _send_realtime_error(websocket, "Select conversation or immediate for turn_mode.")
+                        continue
+                    if conversation_mode != (mode == "conversation"):
+                        await clear_capture()
+                        conversation_mode = mode == "conversation"
+                        playback_id = None
+                        if conversation_mode and turn_detector_task is None:
+                            turn_detector_task = asyncio.create_task(
+                                asyncio.to_thread(load_turn_detector, realtime_settings.models_dir)
+                            )
                 requested_format = options.get("output_audio_format")
                 if requested_format is not None:
                     if requested_format not in ("pcm16", "wav"):
@@ -2037,11 +2341,21 @@ async def realtime_websocket(websocket: WebSocket) -> None:
                             "pcm16" if pcm_output and tts_provider == "local-http"
                             else "wav" if _tts_outputs_audio(tts_provider) else "none"
                         ),
+                        "turn_mode": "conversation" if conversation_mode else "immediate",
                         "instructions": instructions,
                         "source_context": source_scope,
                         "recording_id": selected_recording_id,
                     },
                 )
+                continue
+
+            if conversation_mode and event_type in ("playback.started", "playback.ended"):
+                response_id = event.get("response_id")
+                if event_type == "playback.started":
+                    if response_id and response_id == state.last_response_id and response_id != dismissed_id:
+                        playback_id = response_id
+                elif response_id == playback_id:
+                    playback_id = None
                 continue
 
             if event_type == "input_audio_buffer.append":
@@ -2091,12 +2405,27 @@ async def realtime_websocket(websocket: WebSocket) -> None:
                         final=bool(event.get("transcript_final") or event.get("final")),
                     )
                 if vad.speech_started:
+                    if conversation_mode:
+                        pause_hold_timer()
+                        overlap_id = playback_id or state.active_response_id
+                        overlap_bytes = 0
+                        if not playback_id and active_response_task and not active_response_task.done():
+                            if overlap_id:
+                                overlap_interrupted = await cancel_speaker("barge_in", overlap_id)
+                            else:
+                                await cancel_active_response("barge_in")
                     await _send_realtime_event(
                         websocket,
                         "input_audio_buffer.speech_started",
                         audio_start_ms=max(vad.speech_ms - min_speech_ms, 0),
+                        **({"overlap_response_id": playback_id} if conversation_mode else {}),
                     )
-                    await cancel_active_response("barge_in")
+                    if not conversation_mode:
+                        await cancel_active_response("barge_in")
+                if conversation_mode and overlap_id and state.vad_speech_started and not vad.end_of_turn:
+                    overlap_bytes += len(audio_payload)
+                    if not overlap_interrupted and overlap_bytes >= state.sample_rate * 2 * LONG_OVERLAP_SECONDS:
+                        overlap_interrupted = await cancel_speaker("barge_in", overlap_id)
                 if vad.end_of_turn:
                     await _send_realtime_event(
                         websocket,
@@ -2109,10 +2438,7 @@ async def realtime_websocket(websocket: WebSocket) -> None:
                 continue
 
             if event_type == "input_audio_buffer.clear":
-                if live_asr is not None:
-                    await live_asr.close()
-                    live_asr = None
-                state.clear_audio()
+                await clear_capture()
                 await _send_realtime_event(websocket, "input_audio_buffer.cleared")
                 continue
 
@@ -2121,6 +2447,13 @@ async def realtime_websocket(websocket: WebSocket) -> None:
                 "response.interrupt",
                 "input_audio_buffer.interrupt",
             }:
+                if conversation_mode:
+                    target = event.get("response_id")
+                    if target and target not in (playback_id, state.active_response_id):
+                        continue
+                    await clear_capture()
+                    if await cancel_speaker(str(event.get("reason") or "client_cancelled"), target):
+                        continue
                 if active_response_task and not active_response_task.done():
                     await cancel_active_response(str(event.get("reason") or "client_cancelled"))
                 else:
@@ -2166,6 +2499,9 @@ async def realtime_websocket(websocket: WebSocket) -> None:
                         event_type=event_type,
                     )
                     continue
+                if conversation_mode:
+                    await clear_capture()
+                    await cancel_speaker("barge_in")
                 await cancel_active_response("barge_in")
                 active_response_task = asyncio.create_task(
                     _handle_realtime_user_text(
@@ -2206,6 +2542,9 @@ async def realtime_websocket(websocket: WebSocket) -> None:
                         event_type=event_type,
                     )
                     continue
+                if conversation_mode:
+                    await clear_capture()
+                    await cancel_speaker("barge_in")
                 await cancel_active_response("barge_in")
                 active_response_task = asyncio.create_task(
                     _handle_realtime_user_text(
@@ -2236,13 +2575,23 @@ async def realtime_websocket(websocket: WebSocket) -> None:
     except WebSocketDisconnect:
         pass
     finally:
-        if live_asr is not None:
-            await live_asr.close()
-        if active_response_task and not active_response_task.done():
-            active_response_task.cancel()
-            with suppress(asyncio.CancelledError):
-                await active_response_task
+        # The transport can cancel this handler at its next await.
         db.end_ambient_session(session_id)
+        reader.cancel()
+        pause_hold_timer()
+        for task in captures:
+            task.cancel()
+        if active_response_task is not None:
+            active_response_task.cancel()
+        if turn_detector_task is not None:
+            turn_detector_task.cancel()
+
+        async def close_session() -> None:
+            await clear_capture()
+            tasks = [reader, active_response_task, turn_detector_task]
+            await asyncio.gather(*(task for task in tasks if task is not None), return_exceptions=True)
+
+        await asyncio.shield(close_session())
 
 
 def extract_streaming_transcript_delta(event: dict[str, Any]) -> str:
@@ -2269,6 +2618,7 @@ async def _handle_realtime_response_cancel(
     await _send_realtime_event(
         websocket,
         "response.cancelled",
+        response_id=response_id,
         response=response,
         reason=reason[:120],
     )
@@ -2376,6 +2726,8 @@ async def _handle_realtime_user_text(
 
     async def deliver_text(delta: str) -> None:
         nonlocal streamed_text
+        if stream_cancelled.is_set() or state.active_response_id != response_id:
+            raise _RealtimeStreamCancelled
         streamed_text = True
         await emit("response.text.delta", delta=delta)
         if speech is not None:

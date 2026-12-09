@@ -31,7 +31,7 @@ Torch needs an NVIDIA Jetson AGX Orin 64 GB. You can also use a local server tha
    cp -n .env.example .env
    ```
 
-3. Download the speech models once. Start the speech service. Silero detects speech and interruptions. Moonshine Base recognizes English. Phonon speaks the reply.
+3. Download the speech models once. Start the speech service. Silero detects speech. Smart Turn listens for pauses at the end of a thought. Moonshine Base recognizes English. Phonon speaks the reply.
 
    ```sh
    .venv/bin/python -m voice.download
@@ -50,7 +50,7 @@ Open Voice Studio and select **Start call**. The browser will ask for microphone
 
 | Task | Where to start |
 | --- | --- |
-| Speak and interrupt | Open **Voice Studio**. Speak again to stop a reply. Open **Transcript** to read both sides. |
+| Speak and interrupt | Open **Voice Studio** and select **Start call**. Say “mm-hmm” to keep listening. Say “stop” to end a reply. You can pause mid-sentence and continue. Open **Transcript** to read the conversation. |
 | Chat about a recording | Open **Recordings**, select a recording, and start a chat about it. |
 | Make searchable notes | Start the optional recording worker. Upload a file or place it in `data/inbox/`. The worker transcribes the audio and stores the notes in SQLite. [Recording setup](docs/ARCHITECTURE.md#recording-worker) |
 | Change the speech models | Use Moonshine Medium for live recognition or Parakeet for more accurate English transcription in our test. [Speech service](voice/README.md) |

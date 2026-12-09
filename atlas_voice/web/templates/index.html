@@ -27,7 +27,7 @@
       });
     });
   </script>
-  <script type="module" src="/static/voice.js?v=20261209.2"></script>
+  <script type="module" src="/static/voice.js?v=20261209.3"></script>
   <script src="/static/recordings.js?v=20260710.2" defer></script>
 {% endblock %}
 
@@ -73,7 +73,7 @@
           </div>
           <div>
             <dt>Status</dt>
-            <dd data-voice-connection>{{ 'Ready' if assistant_enabled else 'Off' }}</dd>
+            <dd data-voice-connection role="status">{{ 'Ready' if assistant_enabled else 'Off' }}</dd>
           </div>
         </dl>
       </header>

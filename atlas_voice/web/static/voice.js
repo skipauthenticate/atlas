@@ -164,7 +164,9 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
       this.outputAnalyser.smoothingTimeConstant = 0.72;
       this.outputData = new Uint8Array(this.outputAnalyser.fftSize);
       this.outputSource.connect(this.outputAnalyser);
-      this.outputAnalyser.connect(this.outputContext.destination);
+      this.outputGain = this.outputContext.createGain();
+      this.outputAnalyser.connect(this.outputGain);
+      this.outputGain.connect(this.outputContext.destination);
     }
 
     outputLevel() {
@@ -278,10 +280,18 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
     let pcmGain = null;
     let pcmStartTimer = null;
     let audioResponseId = null;
+    let responseId = null;
+    let audibleResponseId = null;
+    let overlapResponseId = null;
+    let conversationMode = false;
+    let waitingForContinuation = false;
+    let detectorWarning = '';
+    let outputVolume = audio?.volume ?? 1;
     let lastSpeechAt = null;
     let inputEndedAt = null;
     let playbackInputAt = null;
     let assistantText = null;
+    let responseMessage = null;
     let playbackEnabled = false;
     let currentAudioUrl = null;
     let selectedFiles = [];
@@ -632,6 +642,8 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
         idle: ['Microphone off', 'Talk to Atlas'],
         connecting: ['Local voice', 'Connecting'],
         listening: ['Your turn', 'Listening'],
+        continuation: ['Your turn', 'Keep going'],
+        overlap: ['Your turn', 'Listening'],
         transcribing: ['Atlas', 'Got it'],
         thinking: ['Atlas', 'Thinking'],
         synthesizing: ['Atlas', 'Preparing audio'],
@@ -641,6 +653,7 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
         error: [enabled ? 'Check connection' : 'Microphone off', enabled ? 'Voice error' : 'Voice is off'],
       };
       const [kicker, title] = labels[state] || labels.idle;
+      if (!stage && connection && callActive && state !== 'idle') connection.textContent = title;
       if (bubbleKicker) bubbleKicker.textContent = kicker;
       if (callTitle) callTitle.textContent = title;
       if (caption && liveCaption) liveCaption.textContent = caption;
@@ -659,7 +672,12 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
     }
 
     function setCaptureHelp(message) {
-      if (captureHelp) captureHelp.textContent = message;
+      if (captureHelp) captureHelp.textContent = [message, detectorWarning].filter(Boolean).join(' ');
+    }
+
+    function markResponseInterrupted() {
+      if (!responseMessage || (!assistantText && !audibleResponseId && !pcmOutput?.sources.size && !currentAudioUrl)) return;
+      responseMessage.parentElement.querySelector('span').textContent = 'Atlas · Interrupted';
     }
 
     function restoreCapturePresentation() {
@@ -695,14 +713,45 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
       currentAudioUrl = null;
     }
 
+    function updateOutputVolume() {
+      const factor = overlapResponseId ? 0.22 : 1;
+      if (bubble.outputGain) {
+        const gain = bubble.outputGain.gain;
+        const now = bubble.outputContext.currentTime;
+        gain.cancelScheduledValues(now);
+        gain.setTargetAtTime(factor, now, 0.018);
+      }
+      if (audio) audio.volume = outputVolume * (bubble.outputGain ? 1 : factor);
+      if (pcmGain) pcmGain.gain.value = outputVolume;
+    }
+
+    function setOverlap(id) {
+      overlapResponseId = id;
+      updateOutputVolume();
+    }
+
+    function reportPlayback(id) {
+      if (audibleResponseId === id) return;
+      if (conversationMode && socket?.readyState === WebSocket.OPEN) {
+        if (audibleResponseId) socket.send(JSON.stringify({ type: 'playback.ended', response_id: audibleResponseId }));
+        if (id) socket.send(JSON.stringify({ type: 'playback.started', response_id: id }));
+      }
+      audibleResponseId = id;
+    }
+
+    function playbackDrained() {
+      reportPlayback(null);
+      if (!overlapResponseId && !waitingForContinuation) restoreCapturePresentation();
+    }
+
     function offerPcmOutput() {
       if (!bubble.outputAnalyser || bubble.outputContext?.state !== 'running') return;
       if (!pcmOutput) {
         pcmGain = bubble.outputContext.createGain();
-        pcmGain.gain.value = audio?.volume ?? 1;
+        updateOutputVolume();
         pcmGain.connect(bubble.outputAnalyser);
         pcmOutput = new PcmPlayback(bubble.outputContext, pcmGain, () => {
-          if (!currentAudioUrl) restoreCapturePresentation();
+          if (!currentAudioUrl) playbackDrained();
         });
       }
       if (socket?.readyState !== WebSocket.OPEN || socket === pcmSocket) return;
@@ -719,6 +768,8 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
       window.clearTimeout(pcmStartTimer);
       pcmStartTimer = null;
       pcmOutput?.stop();
+      reportPlayback(null);
+      setOverlap(null);
       audioResponseId = null;
       playbackInputAt = null;
       playbackQueue.splice(0).forEach((url) => URL.revokeObjectURL(url));
@@ -736,37 +787,43 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
         if (playingUrl !== currentAudioUrl) return;
         setPlaybackStatus('Playback blocked');
         setVoiceState('error', 'Browser playback was blocked');
+        reportPlayback(null);
         revokeCurrentAudioUrl();
       });
     }
 
     function markPlaybackStarted() {
-      if (!audioResponseId) return;
+      if (!audioResponseId || !playbackEnabled) return;
+      if (outputVolume > 0) reportPlayback(audioResponseId);
       if (playbackInputAt !== null) {
         const elapsed = Math.round(performance.now() - playbackInputAt);
         const output = root.querySelector('[data-playback-delay]');
         if (output) output.textContent = elapsed + ' ms';
         playbackInputAt = null;
       }
+      if (overlapResponseId || waitingForContinuation || captureMode !== 'open') return;
       setPlaybackStatus('Atlas speaking');
       setVoiceState('speaking', assistantText?.textContent || '');
     }
 
     audio?.addEventListener('playing', () => {
-      if (currentAudioUrl) markPlaybackStarted();
+      if (currentAudioUrl && !audio.paused && audio.currentSrc === currentAudioUrl) markPlaybackStarted();
     });
 
     audio?.addEventListener('ended', () => {
+      if (!currentAudioUrl || !audio.ended) return;
       revokeCurrentAudioUrl();
       if (playbackQueue.length) {
         setPlaybackStatus('Audio queued');
         playNextAudio();
       } else {
-        restoreCapturePresentation();
+        playbackDrained();
       }
     });
 
     audio?.addEventListener('error', () => {
+      if (!currentAudioUrl) return;
+      reportPlayback(null);
       revokeCurrentAudioUrl();
       setPlaybackStatus('Playback error');
       if (playbackQueue.length) playNextAudio();
@@ -778,12 +835,15 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
       if (socket && socket.readyState <= WebSocket.OPEN) return socket;
       const currentSocket = new WebSocket(websocketUrl(socketPath), ['atlas.realtime.v1', 'atlas.token.' + realtimeToken]);
       socket = currentSocket;
+      conversationMode = false;
+      detectorWarning = '';
       setConnection('connecting');
       setVoiceState('connecting', 'Opening a local session');
 
       currentSocket.addEventListener('open', () => {
         if (socket !== currentSocket) return;
         setConnection('online');
+        currentSocket.send(JSON.stringify({ type: 'session.update', turn_mode: 'conversation' }));
         offerPcmOutput();
         if (voiceProfileControl && preferredVoiceProfile) {
           requestVoiceProfile(preferredVoiceProfile, { persist: false, force: true });
@@ -792,7 +852,7 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
       });
 
       currentSocket.addEventListener('message', (event) => {
-        if (socket !== currentSocket || !callActive) return;
+        if (socket !== currentSocket || !callActive || callEnding) return;
         let payload;
         try {
           payload = JSON.parse(event.data);
@@ -803,22 +863,72 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
         if (payload.type === 'session.created') {
           setConnection('online');
           applySessionVoiceProfile(payload.session || payload);
-          const detectionWarning = payload.session?.input_audio_vad?.warning;
-          if (detectionWarning) appendMessage(transcript, 'Atlas', detectionWarning);
+          const detector = payload.session?.input_audio_vad;
+          const detectorLabel = document.querySelector('[data-speech-detector]');
+          const detectorNote = document.querySelector('[data-speech-detector-note]');
+          if (detectorLabel) detectorLabel.textContent = detector?.type || 'Unavailable';
+          detectorWarning = detector?.warning || '';
+          if (detectorNote) detectorNote.textContent = detectorWarning;
+          if (detectorWarning) setCaptureHelp('');
           setVoiceState(micEnabled ? 'listening' : 'idle', micEnabled ? 'Ready when you are' : 'Microphone is muted');
           return;
         }
         if (payload.type === 'session.updated') {
+          if (typeof payload.session?.turn_mode === 'string') {
+            const wasConversation = conversationMode;
+            conversationMode = payload.session.turn_mode === 'conversation';
+            if (!wasConversation && conversationMode && audibleResponseId) {
+              currentSocket.send(JSON.stringify({ type: 'playback.started', response_id: audibleResponseId }));
+            }
+          }
           applySessionVoiceProfile(payload.session || payload, { confirmPreference: true });
           return;
         }
         if (payload.type === 'input_audio_buffer.speech_started') {
+          if (captureMode !== 'open' || !micEnabled) return;
+          if (conversationMode && payload.overlap_response_id && payload.overlap_response_id !== audioResponseId) return;
+          waitingForContinuation = false;
           micSpeechPending = true;
+          if (conversationMode && payload.overlap_response_id) {
+            setOverlap(audioResponseId);
+            setPlaybackStatus('Listening while Atlas speaks');
+            setVoiceState('overlap', 'Listening while Atlas speaks');
+            return;
+          }
+          if (!conversationMode) markResponseInterrupted();
           clearPlayback();
           setVoiceState('listening', 'Listening...');
           return;
         }
+        if (payload.type === 'input_audio_buffer.acknowledged') {
+          if (!conversationMode || !overlapResponseId || payload.response_id !== overlapResponseId) return;
+          setOverlap(null);
+          micSpeechPending = false;
+          lastSpeechAt = null;
+          inputEndedAt = null;
+          if (payload.text) appendMessage(transcript, 'You', payload.text);
+          if (audibleResponseId) markPlaybackStarted();
+          else restoreCapturePresentation();
+          return;
+        }
+        if (payload.type === 'input_audio_buffer.cleared') {
+          waitingForContinuation = false;
+          if (overlapResponseId) {
+            setOverlap(null);
+            if (audibleResponseId) markPlaybackStarted();
+            else restoreCapturePresentation();
+          }
+          return;
+        }
+        if (payload.type === 'input_audio_buffer.continuation') {
+          if (!conversationMode || !micEnabled || captureMode !== 'open') return;
+          waitingForContinuation = true;
+          setPlaybackStatus('Waiting for you to continue');
+          setVoiceState('continuation', payload.text || 'Listening for the rest of your sentence');
+          return;
+        }
         if (payload.type === 'input_audio_buffer.speech_stopped') {
+          if (captureMode !== 'open' || overlapResponseId || !micEnabled) return;
           setVoiceState('transcribing', 'Finishing your thought');
           return;
         }
@@ -826,26 +936,32 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
           inputEndedAt = lastSpeechAt;
           lastSpeechAt = null;
           micSpeechPending = false;
-          setVoiceState('transcribing', 'Transcribing locally');
+          if (!overlapResponseId && captureMode === 'open' && micEnabled) setVoiceState('transcribing', 'Transcribing locally');
           return;
         }
         if (payload.type === 'conversation.item.input_audio_transcription.done') {
+          waitingForContinuation = false;
           if (payload.text) appendMessage(transcript, 'You', payload.text);
           setVoiceState('thinking', payload.text || 'Thinking');
           return;
         }
         if (payload.type === 'response.created') {
           clearPlayback();
-          audioResponseId = payload.response?.id;
+          responseId = payload.response?.id;
+          audioResponseId = responseId;
+          waitingForContinuation = false;
           playbackInputAt = inputEndedAt;
           inputEndedAt = null;
           for (const output of root.querySelectorAll('[data-playback-delay], [data-first-token], [data-first-audio]')) {
             output.textContent = '—';
           }
           assistantText = appendMessage(transcript, 'Atlas', '');
+          responseMessage = assistantText;
           setVoiceState('thinking', 'Thinking');
           return;
         }
+        const eventResponseId = payload.response_id || payload.response?.id;
+        if (payload.type.startsWith('response.') && eventResponseId && eventResponseId !== responseId) return;
         if (payload.type === 'response.retrieval.started') {
           const caption = payload.web
             ? (payload.local ? 'Searching your history and the web' : 'Searching the web')
@@ -867,11 +983,11 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
         }
         if (payload.type === 'response.text.done') {
           if (assistantText) assistantText.textContent = payload.text || assistantText.textContent;
-          if (!currentAudioUrl && !pcmOutput?.sources.size) setVoiceState('synthesizing', 'Preparing audio');
+          if (!overlapResponseId && !currentAudioUrl && !pcmOutput?.sources.size) setVoiceState('synthesizing', 'Preparing audio');
           return;
         }
         if (payload.type === 'response.audio.started') {
-          if (!currentAudioUrl && !pcmOutput?.sources.size) setVoiceState('synthesizing', 'Warming local voice');
+          if (!overlapResponseId && !currentAudioUrl && !pcmOutput?.sources.size) setVoiceState('synthesizing', 'Warming local voice');
           return;
         }
         if (payload.type === 'response.audio.delta' && payload.delta) {
@@ -886,7 +1002,10 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
               const start = pcmOutput.enqueue(payload.delta, payload.sample_rate, payload.sequence);
               if (start !== null && startsPlayback) {
                 window.clearTimeout(pcmStartTimer);
-                pcmStartTimer = window.setTimeout(markPlaybackStarted, Math.max(0, (start - bubble.outputContext.currentTime) * 1000));
+                pcmStartTimer = window.setTimeout(() => {
+                  pcmStartTimer = null;
+                  if (pcmOutput.sources.size) markPlaybackStarted();
+                }, Math.max(0, (start - bubble.outputContext.currentTime) * 1000));
               }
             } catch (_) {
               clearPlayback();
@@ -895,7 +1014,7 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
             return;
           }
           playbackQueue.push(audioUrlFromDelta(payload.delta, payload.media_type));
-          setPlaybackStatus('Audio ready');
+          if (!overlapResponseId) setPlaybackStatus('Audio ready');
           playNextAudio();
           return;
         }
@@ -913,7 +1032,10 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
           return;
         }
         if (payload.type === 'response.interrupted' || payload.type === 'response.cancelled') {
+          markResponseInterrupted();
           clearPlayback();
+          responseId = null;
+          waitingForContinuation = false;
           assistantText = null;
           if (captureMode === 'open') {
             setPlaybackStatus('Interrupted');
@@ -941,7 +1063,7 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
             renderVoiceProfileState();
           }
           assistantText = null;
-          if (!currentAudioUrl && !pcmOutput?.sources.size && playbackQueue.length === 0 && currentVoiceState !== 'speaking') {
+          if (!overlapResponseId && !waitingForContinuation && !currentAudioUrl && !pcmOutput?.sources.size && playbackQueue.length === 0 && currentVoiceState !== 'speaking') {
             restoreCapturePresentation();
           }
           return;
@@ -1110,6 +1232,8 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
       if (workletUrl) URL.revokeObjectURL(workletUrl);
       workletUrl = null;
 
+      setOverlap(null);
+      waitingForContinuation = false;
       if (commit && micSpeechPending) sendRealtimeEvent({ type: 'input_audio_buffer.commit' });
       else sendRealtimeEvent({ type: 'input_audio_buffer.clear' });
       micSpeechPending = false;
@@ -1249,7 +1373,10 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
       }
       const text = input.value.trim();
       if (!text || !enabled || !callActive || input.disabled) return;
+      markResponseInterrupted();
       clearPlayback();
+      responseId = null;
+      waitingForContinuation = false;
       inputEndedAt = performance.now();
       prepareOutput();
       appendMessage(transcript, 'You', text);
@@ -1481,10 +1608,14 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
         const unexpected = fromSocket && !callEnding;
         callEnding = true;
         captureRequest += 1;
+        clearPlayback();
+        responseId = null;
+        waitingForContinuation = false;
         pendingEvents.length = 0;
         if (micStream || captureContext) await stopPcmCapture({ commit: false });
         markMicState(false);
         if (!fromSocket && socket?.readyState === WebSocket.OPEN) {
+          socket.send(JSON.stringify({ type: 'input_audio_buffer.clear' }));
           socket.send(JSON.stringify({ type: 'response.cancel', reason: 'call_ended' }));
           socket.close(1000, 'call ended');
         } else if (!fromSocket && socket?.readyState === WebSocket.CONNECTING) {
@@ -1501,7 +1632,6 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
         captureTransitioning = false;
         playbackEnabled = false;
         assistantText = null;
-        clearPlayback();
         stopTimer();
         ['mic', 'interrupt', 'play'].forEach((action) => togglePressed(controls.get(action), false));
         updateCaptureControls();
@@ -1522,7 +1652,7 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
         if (!callActive || captureMode !== 'open') return;
         if (micEnabled) {
           markMicState(false);
-          await stopPcmCapture({ commit: true });
+          await stopPcmCapture({ commit: !conversationMode });
           restoreCapturePresentation();
         } else {
           try {
@@ -1549,7 +1679,10 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
       controls.get('interrupt')?.addEventListener('click', () => {
         if (!callActive) return;
         if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'response.cancel', reason: 'client_interrupt' }));
+        markResponseInterrupted();
         clearPlayback();
+        responseId = null;
+        waitingForContinuation = false;
         assistantText = null;
         if (captureMode === 'open') {
           setPlaybackStatus('Interrupted');
@@ -1573,10 +1706,13 @@ import { PcmPlayback } from './pcm-playback.js?v=20261209';
 
       volume?.addEventListener('input', () => {
         if (volumeOutput) volumeOutput.textContent = volume.value;
-        if (audio) audio.volume = Number(volume.value) / 100;
-        if (pcmGain) pcmGain.gain.value = Number(volume.value) / 100;
+        outputVolume = Number(volume.value) / 100;
+        updateOutputVolume();
+        if (!outputVolume) reportPlayback(null);
+        else if ((pcmOutput?.sources.size || (currentAudioUrl && !audio.paused)) && pcmStartTimer === null) markPlaybackStarted();
       });
-      if (audio && volume) audio.volume = Number(volume.value) / 100;
+      if (volume) outputVolume = Number(volume.value) / 100;
+      updateOutputVolume();
 
       chatVoiceToggle?.addEventListener('click', () => {
         if (!callActive) startCall();

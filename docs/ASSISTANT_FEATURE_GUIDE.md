@@ -15,15 +15,16 @@ Run the commands below with the Atlas virtual environment active. Start Torch, t
 ### Voice Studio
 
 1. Open [Voice Studio](http://127.0.0.1:8787/voice). Select **Start call**. Allow microphone access when the browser asks.
-2. Speak in the **Live call** tab. A pause ends the turn. Atlas sends the transcript to Torch and starts speaking as soon as a phrase is ready. You can also type in the message box.
-3. Speak while Atlas is answering to interrupt it. The recommended setup uses Silero voice activity detection to recognize the start of speech. Atlas cancels the active reply and clears queued audio. The **Interrupt response** button also stops the reply and leaves the microphone available. A local energy detector is available as an alternative. [Detector setup](../voice/README.md)
+2. Speak in the **Live call** tab. If you pause in an unfinished sentence, Atlas waits briefly for you to continue. It sends the combined request to Torch. You can also type in the message box.
+3. While Atlas speaks, say “mm-hmm” to acknowledge it. The volume drops briefly and then returns. Ask a new question to take the turn. Say “stop” or select **Interrupt response** to stop playback and keep the microphone open. [Speech detection](../voice/README.md#pauses-during-a-conversation)
 4. Open **Transcript** to read the conversation on desktop or mobile. It also shows requested local actions, confirmation requests, and errors. Select **End call** to release the microphone.
 
 **Live call** shows the selected voice, call status, and last response timings. **First token** measures the chat model's time to its first text token. **First audio** measures server time from turn commit to its first audio event. **Playback start** estimates the time from the last detected microphone sound or typed prompt to playback in the browser. Device output adds delay.
 
 | Control | Effect |
 | --- | --- |
-| Mute microphone or Pause microphone | Stops capture. Atlas submits pending speech when present. You can still type. |
+| Mute microphone | Stops capture and discards pending microphone input. You can still type. |
+| Pause microphone | Stops capture and submits pending speech when present. You can still type. |
 | Go private | Stops capture, discards pending microphone input, and blocks new input. |
 | Toggle assistant audio | Turns reply playback off or on. |
 | Assistant volume | Adjusts reply volume. |

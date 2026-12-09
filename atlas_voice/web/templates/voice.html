@@ -2,7 +2,7 @@
 {% block title %}Voice - Atlas Voice{% endblock %}
 {% block body_class %}voice-page{% endblock %}
 {% block head_extra %}
-  <script type="module" src="/static/voice.js?v=20261209.2"></script>
+  <script type="module" src="/static/voice.js?v=20261209.3"></script>
 {% endblock %}
 
 {% block content %}
@@ -277,6 +277,11 @@
         <span>Ambient</span>
         <strong>{{ runtime.ambient_mode }}</strong>
         <small>{{ status.active_listeners | length }} active listener{{ '' if status.active_listeners | length == 1 else 's' }}</small>
+      </div>
+      <div>
+        <span>Speech detection</span>
+        <strong data-speech-detector>Start a call to check</strong>
+        <small data-speech-detector-note></small>
       </div>
       <div>
         <span>Input Audio</span>

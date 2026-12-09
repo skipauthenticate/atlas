@@ -35,6 +35,7 @@ class RealtimeTurnState:
     _pending_text: str | None = None
     _streaming_transcript: str | None = None
     detector: SileroDetector | None = None
+    last_response_id: str | None = None
 
     @property
     def buffered_audio_bytes(self) -> int:
@@ -199,6 +200,7 @@ class RealtimeTurnState:
 
     def begin_response(self, response_id: str) -> None:
         self.active_response_id = response_id
+        self.last_response_id = response_id
         self.response_in_progress = True
         self.cancel_requested = False
 
