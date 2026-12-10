@@ -1,0 +1,132 @@
+/*
+ * Atlas design tokens: a field instrument. Warm paper and ink, one teal for listening,
+ * one vermilion for Atlas's voice, contour lines for texture. Components use these
+ * names only, never raw values. index.html sets [data-theme] before first paint.
+ */
+:root {
+  /* Ink on paper: 1 = page, 12 = strongest text. */
+  --gray-1: #f7f4ee;
+  --gray-2: #f1ede4;
+  --gray-3: #e9e4d8;
+  --gray-4: #e0dacc;
+  --gray-5: #d6cfbf;
+  --gray-6: #c9c1af;
+  --gray-7: #b3aa96;
+  --gray-8: #968d7a;
+  --gray-9: #6f6858;
+  --gray-10: #655e50;
+  --gray-11: #514b40;
+  --gray-12: #1d1b17;
+
+  /* Listening: deep survey teal. Speaking: signal vermilion. */
+  --accent-3: #e3efec;
+  --accent-4: #d2e6e1;
+  --accent-6: #9ec9bf;
+  --accent-9: #0f6b5f;
+  --accent-10: #0b5a50;
+  --accent-11: #0d5d53;
+  --accent-contrast: #f7f4ee;
+  --voice-3: #fbe7df;
+  --voice-9: #e0512b;
+  --voice-11: #a8361a;
+  --danger-3: #f8e3df;
+  --danger-9: #c8371d;
+  --danger-11: #9d2a14;
+  --success-9: #3f8f5a;
+  --success-11: #2b6b40;
+
+  --bg: var(--gray-1);
+  --bg-subtle: var(--gray-2);
+  --surface: #fbf9f5;
+  --surface-raised: #fffdf9;
+  --border: var(--gray-5);
+  --border-strong: var(--gray-7);
+  --text: var(--gray-12);
+  --text-muted: var(--gray-11);
+  --text-faint: var(--gray-9);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-9);
+  /* Fine contour lines; drawn at very low contrast behind empty space. */
+  --contour: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480' fill='none' stroke='%231d1b17' stroke-width='1'%3E%3Cpath d='M-20 120C60 80 140 150 240 110S420 60 500 100'/%3E%3Cpath d='M-20 160C70 120 150 190 250 150S430 100 500 140'/%3E%3Cpath d='M-20 200C80 165 160 230 260 190S440 140 500 180'/%3E%3Cpath d='M-20 300C60 270 150 330 240 300S410 250 500 290'/%3E%3Cpath d='M-20 340C70 310 160 370 250 340S420 290 500 330'/%3E%3Cpath d='M-20 380C80 350 170 410 260 380S430 330 500 370'/%3E%3Cellipse cx='370' cy='230' rx='40' ry='22'/%3E%3Cellipse cx='370' cy='230' rx='70' ry='40'/%3E%3C/svg%3E");
+  --contour-opacity: 0.07;
+
+  /* Type: an editorial serif for what Atlas says, a crisp sans for the interface,
+     a mono for readings. All bundled; nothing loads from the network. */
+  --font-serif: "Newsreader Variable", Georgia, "Times New Roman", serif;
+  --font-sans: "Instrument Sans Variable", -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --text-xs: 0.71875rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.375rem;
+  --text-speech: 1.3125rem;
+  --text-display: 2.75rem;
+  --leading: 1.55;
+  --weight-medium: 500;
+  --weight-strong: 600;
+  --tracking-label: 0.08em;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 14px;
+  --radius-full: 999px;
+
+  --shadow-1: 0 1px 0 rgb(29 27 23 / 0.06), 0 1px 3px rgb(29 27 23 / 0.06);
+  --shadow-2: 0 6px 18px rgb(29 27 23 / 0.1), 0 18px 48px rgb(29 27 23 / 0.08);
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-fast: 120ms;
+  --duration-base: 220ms;
+  --duration-slow: 420ms;
+
+  --sidebar-width: 260px;
+  --panel-width: 300px;
+  --content-width: 760px;
+  --label-column: 68px;
+}
+
+:root[data-theme="dark"] {
+  --gray-1: #121110;
+  --gray-2: #181715;
+  --gray-3: #201e1b;
+  --gray-4: #282622;
+  --gray-5: #312e29;
+  --gray-6: #3b3832;
+  --gray-7: #4c4840;
+  --gray-8: #655f55;
+  --gray-9: #8a8377;
+  --gray-10: #9c958a;
+  --gray-11: #c2bbaf;
+  --gray-12: #efe9de;
+  --accent-3: #0e2522;
+  --accent-4: #12302c;
+  --accent-6: #1d4c45;
+  --accent-9: #3fae9c;
+  --accent-10: #57bfae;
+  --accent-11: #7fd3c4;
+  --accent-contrast: #0c1a18;
+  --voice-3: #2e170f;
+  --voice-9: #f26a42;
+  --voice-11: #ff9a78;
+  --danger-3: #301511;
+  --danger-9: #c8432a;
+  --danger-11: #ff8f78;
+  --success-9: #5bb47a;
+  --success-11: #86d09f;
+  --surface: var(--gray-2);
+  --surface-raised: var(--gray-3);
+  --contour: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480' fill='none' stroke='%23efe9de' stroke-width='1'%3E%3Cpath d='M-20 120C60 80 140 150 240 110S420 60 500 100'/%3E%3Cpath d='M-20 160C70 120 150 190 250 150S430 100 500 140'/%3E%3Cpath d='M-20 200C80 165 160 230 260 190S440 140 500 180'/%3E%3Cpath d='M-20 300C60 270 150 330 240 300S410 250 500 290'/%3E%3Cpath d='M-20 340C70 310 160 370 250 340S420 290 500 330'/%3E%3Cpath d='M-20 380C80 350 170 410 260 380S430 330 500 370'/%3E%3Cellipse cx='370' cy='230' rx='40' ry='22'/%3E%3Cellipse cx='370' cy='230' rx='70' ry='40'/%3E%3C/svg%3E");
+  --contour-opacity: 0.05;
+  --shadow-1: 0 1px 0 rgb(0 0 0 / 0.4);
+  --shadow-2: 0 10px 32px rgb(0 0 0 / 0.55);
+}

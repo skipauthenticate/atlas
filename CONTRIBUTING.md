@@ -1,42 +1,47 @@
 # Contributing
 
-Atlas Voice is intended to be local-first and private by default. Keep changes
-focused on that operating model unless a feature explicitly opts into networked
-or shared use.
+Thanks for helping. Atlas is small on purpose: a harness, not a framework. The best changes make conversations feel more natural or faster without adding a setting or a dependency.
 
-## Development
+## Set up
 
-```bash
-python -m venv .venv
-. .venv/bin/activate
-pip install -e ".[dev]" -r requirements/voice-model-benchmark-report.txt
-python -m pytest -q tests
-node --test tests/pcm_playback.test.mjs
-scripts/check-open-source-ready.sh
+You need Python 3.11+, Node 22+, and a running chat model and speech service. Any OpenAI-compatible server works for development.
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
+npm --prefix web ci
+cp -n .env.example .env        # point ATLAS_LLM_URL and ATLAS_SPEECH_URL at your services
+.venv/bin/atlas check          # both lines should say ok
 ```
 
-For worker development with real ASR and diarization:
+Run the server and the page with live reload, in two terminals:
 
-```bash
-pip install -e ".[worker,dev]"
+```sh
+.venv/bin/atlas                # http://localhost:8787 (API)
+npm --prefix web run dev       # http://localhost:5173 (page; proxies /api to 8787)
 ```
 
-## Guidelines
+## Before you open a pull request
 
-- Do not commit `.env`, data, model weights, cache directories, or transcripts
-  that contain private audio content.
-- Keep examples portable. Use relative paths like `models/llm/model.gguf` or
-  placeholders like `/path/to/model.gguf`; do not commit paths from a personal
-  workstation.
-- Do not include real tokens, API keys, service URLs that expose private
-  infrastructure, or private recording metadata in fixtures, docs, or tests.
-- Prefer small, retryable pipeline changes with explicit artifacts.
-- Keep localhost-only behavior as the default for the web service.
-- Add tests for queue transitions, timestamp merging, export behavior, and any
-  processing step that changes stored transcript or summary data.
+```sh
+.venv/bin/pytest -q
+.venv/bin/ruff check . && .venv/bin/ruff format --check .
+npm --prefix web run build
+```
 
-## Security Reports
+For anything on the path from speech to sound (`session.py`, `speech.py`, `llm.py`, `chunker.py`, the mic or player), run `python scripts/call_check.py` with the same questions before and after, and put both medians in the pull request.
 
-Do not file public issues with exploit details or private recordings. Follow
-`SECURITY.md` for vulnerability reporting and use public issues only for
-non-sensitive coordination.
+## Conventions
+
+- **Scope.** One change per pull request. Say what changes for someone talking to Atlas.
+- **Python.** Formatted by `ruff format`. Keep decision logic pure and in `turns.py` or `chunker.py`, so it can be tested without a network. Session behavior gets a test in `tests/test_session.py` with the fake providers there.
+- **Web.** Components use design tokens only (see [docs/design-system.md](docs/design-system.md)). Every interactive element needs an accessible name and a visible focus state.
+- **Protocol.** Any change to `/api/live` events updates [docs/protocol.md](docs/protocol.md) and `web/src/live/protocol.ts` in the same pull request.
+- **Dependencies.** Add one only when the alternative is more than a page of code, and say why in the pull request.
+- **Commits.** Imperative subject under 72 characters ("Hold tool calls until a reply is adopted"), body explaining why.
+- **Changelog.** Add a line under "Unreleased" in [CHANGELOG.md](CHANGELOG.md) for anything a user would notice.
+
+## Releases
+
+Maintainers tag `vX.Y.Z` on `main` after updating `CHANGELOG.md` and the version in `pyproject.toml` and `src/atlas/__init__.py`. Versions follow [Semantic Versioning](https://semver.org); the `/api/live` protocol is part of the public interface.
+
+By contributing you agree that your work is released under the [MIT license](LICENSE), and to follow the [code of conduct](CODE_OF_CONDUCT.md).

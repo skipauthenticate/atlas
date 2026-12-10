@@ -1,105 +1,131 @@
-<h1 align="center">Atlas</h1>
+<h1 align="center"><em>Atlas</em></h1>
 
-<h3 align="center">A local voice workspace for Torch.</h3>
-<p align="center">Talk to a model, interrupt a reply, and search your recording notes. Your computer runs the speech models. Torch runs the chat model on a Jetson.</p>
+<p align="center"><b>A voice assistant you can talk to like a person.</b><br/>
+Pause to think, say “mm-hmm”, or cut in mid-sentence. Atlas keeps up.<br/>
+It runs no models itself: it drives <a href="https://github.com/skipauthenticate/torch">Torch</a> (or any OpenAI-compatible server) and a local speech service.</p>
+
 <p align="center">
-  <a href="#install"><b>Install</b></a> · <a href="#use-it">Use it</a> ·
-  <a href="#voice-performance">Voice performance</a> · <a href="#connect-another-app">Connect another app</a> ·
-  <a href="#help">Help</a>
+  <a href="#run-it"><b>Run it</b></a> · <a href="#what-it-does">What it does</a> · <a href="#speed">Speed</a> ·
+  <a href="#settings">Settings</a> · <a href="docs/architecture.md">Architecture</a> · <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
-![Atlas Voice Studio with the microphone off, call controls, and transcript tab](docs/assets/voice-studio.png)
+![Atlas during a call: a script-style transcript with a cut-off reply struck through, a running timer and a shopping list](docs/assets/call.png)
 
-## Install
+## Run it
 
-Use Python 3.11 and Git. The Atlas interface and speech service can run on the same computer.
-Torch needs an NVIDIA Jetson AGX Orin 64 GB. You can also use a local server that supports the same chat interface.
+Atlas has three parts, and each can run on a different machine:
 
-1. Install Torch on the Jetson. Once its model files are ready, start the chat server. [Torch install guide](https://github.com/skipauthenticate/torch#install)
+| Part | Default address | What it does |
+| --- | --- | --- |
+| [Torch](https://github.com/skipauthenticate/torch#install) | `127.0.0.1:8080` | Runs the chat model (Qwen4-35B-A3B on a Jetson AGX Orin) |
+| [Atlas Speech](https://github.com/skipauthenticate/atlas-speech) | `127.0.0.1:8091` | Recognizes speech, speaks replies, scores the end of a turn |
+| Atlas | `127.0.0.1:8787` | The harness and the web page |
+
+1. **Start Torch** on the Jetson ([install guide](https://github.com/skipauthenticate/torch#install)):
 
    ```sh
    ~/.local/bin/torch-server --context 16384
    ```
 
-2. On the computer that will run Atlas, install the app and its speech dependencies. Copy the example settings on a new install.
+2. **Start Atlas Speech** on the computer you'll talk from:
 
    ```sh
-   git clone https://github.com/skipauthenticate/atlas.git
-   cd atlas
-   python3.11 -m venv .venv
-   .venv/bin/python -m pip install -e '.[vad]' -r voice/requirements.txt
-   cp -n .env.example .env
+   git clone https://github.com/skipauthenticate/atlas-speech.git && cd atlas-speech
+   python3 -m venv .venv && .venv/bin/pip install -e '.[streaming]'
+   .venv/bin/atlas-speech-download --stt moonshine-medium-streaming-en
+   .venv/bin/atlas-speech --stt moonshine-medium-streaming-en
    ```
 
-3. Download the speech models once. Start the speech service. Silero detects speech. Smart Turn listens for pauses at the end of a thought. Moonshine Base recognizes English. Phonon speaks the reply.
+3. **Start Atlas** in another terminal. Python 3.11+ and Node 22+:
 
    ```sh
-   .venv/bin/python -m voice.download
-   .venv/bin/python -m voice.server
+   git clone https://github.com/skipauthenticate/atlas.git && cd atlas
+   python3 -m venv .venv && .venv/bin/pip install -e .
+   npm --prefix web ci && npm --prefix web run build
+   cp -n .env.example .env       # set ATLAS_LLM_URL if Torch is on another machine
+   .venv/bin/atlas check         # both lines should say ok
+   .venv/bin/atlas
    ```
 
-4. In a second terminal, open the Atlas directory and start the interface. If Torch runs on a separate Jetson, first forward its port with `ssh -N -L 8080:127.0.0.1:8080 user@jetson` in a separate terminal.
+4. Open [localhost:8787](http://localhost:8787) and select **Start call**. The browser asks for the microphone once.
 
-   ```sh
-   .venv/bin/atlas-voice serve
-   ```
+Browsers allow the microphone only on `localhost` or HTTPS. To talk to Atlas running on another machine, forward its port: `ssh -L 8787:127.0.0.1:8787 that-machine`.
 
-Open Voice Studio and select **Start call**. The browser will ask for microphone access. You can also type a message. [Open Voice Studio](http://127.0.0.1:8787/voice)
+## What it does
 
-## Use it
+<table>
+<tr><td width="50%">
 
-| Task | Where to start |
+**Conversation**
+- Replies start well under a second after you stop, often while you are still pausing.
+- Pause mid-sentence and Atlas waits; the status reads “Go on…”.
+- Say “mm-hmm” or “right” and it keeps talking.
+- Talk over it and it lowers its voice at once, then stops if you meant it.
+- It remembers only the part of a reply you heard, so it doesn't assume you got the rest.
+- Your words appear as you say them.
+
+</td><td>
+
+**Tools**
+- Time, weather (Open-Meteo, no key), exact arithmetic and unit conversion.
+- Timers that speak up when they finish, with a live countdown.
+- Lists (shopping, todo, anything) kept between conversations.
+- Optional web search through Brave or your own SearXNG.
+- A short “Let me check” covers slow tools.
+
+**Everything else**
+- Conversation history, type or talk, light and dark themes, full keyboard control.
+- A Latency panel that times every reply, stage by stage.
+
+</td></tr>
+</table>
+
+| Key | Action |
 | --- | --- |
-| Speak and interrupt | Open **Voice Studio** and select **Start call**. Say “mm-hmm” to keep listening. Say “stop” to end a reply. You can pause mid-sentence and continue. Open **Transcript** to read the conversation. |
-| Chat about a recording | Open **Recordings**, select a recording, and start a chat about it. |
-| Make searchable notes | Start the optional recording worker. Upload a file or place it in `data/inbox/`. The worker transcribes the audio and stores the notes in SQLite. [Recording setup](docs/ARCHITECTURE.md#recording-worker) |
-| Change the speech models | Use Moonshine Medium for live recognition or Parakeet for more accurate English transcription in our test. [Speech service](voice/README.md) |
-| Check a connection | Request `GET /api/assistant/health`. Check the chat and speech components before starting a call. |
+| `C` | Start or end a call |
+| `M` | Mute |
+| Hold `Space` while muted | Push to talk |
+| `Esc` | Stop Atlas speaking |
+| `/` | Type a message |
 
-Atlas saves direct conversations and recording notes on local disk. The microphone starts when you choose to call. Web search is off by default. [Storage and privacy](docs/ARCHITECTURE.md#storage-and-privacy)
+<img src="docs/assets/start.png" width="49%" alt="The start page: Say something, with four suggestions"/> <img src="docs/assets/dark.png" width="49%" alt="A call in the dark theme"/>
 
-## Voice performance
+## Speed
 
-We measured the time from the end of speech to the first playable reply audio at the client. The Mac ran Moonshine Base and Phonon. Device playback adds delay.
+We timed nine short spoken questions from the end of the speaker's last word to the first reply audio leaving Atlas. Torch ran Qwen4-35B-A3B on a Jetson AGX Orin 64 GB, reached over Tailscale. Atlas and Atlas Speech (Moonshine Medium streaming, Phonon 31M) ran on an Apple M3 Pro. Questions were synthesized and streamed in real time, with the same speech events the browser sends.
 
-| Chat model and hardware | Turn detection | First reply audio |
-| --- | --- | ---: |
-| Qwen3.5-2B in llama.cpp on an Apple M3 Pro | Silero, hands-free | **800 ms** median over nine warm turns |
-| Same Mac and model | Sound level, hands-free | **700 ms** median over nine warm turns |
-| Same Mac and model | Manual end of turn | **199 ms** median over nine warm turns |
-| Qwen4-35B-A3B in Torch on a Jetson AGX Orin | Silero, hands-free | **915 ms** for one turn |
-| Same Jetson and model | Sound level, hands-free | **1,483 ms** for one earlier turn |
-
-The Jetson received the same question twice. Its model could reuse the earlier prompt. The two runs do not isolate the effect of speech detection. The Mac trials used three short, synthesized English questions. [Measurements and reproduction steps](benchmarks/local-voice-mac.md)
-
-A new install uses Silero. It ignored all nine non-speech sounds in our test. It detected speech in all 77 clips mixed with simulated fan noise. The sound-level detector triggered on six of the nine sounds. [Speech detection results](benchmarks/speech-detection-mac.json)
-
-We tested English recognition on an Apple M3 Pro with 73 clips of read speech from one speaker. Word error rate counts inserted, deleted, and substituted words against the reference transcript.
-
-| Recognizer | Word error rate | Median processing time |
+| | Median | Range |
 | --- | ---: | ---: |
-| Moonshine Base | 7.39% | 84 ms for the full clip |
-| Parakeet TDT v3 | 4.00% | 259 ms for the full clip |
-| Moonshine v2 Medium Streaming | 5.65% | 57 ms to finish after the last audio block |
+| Atlas 1.0 | **411 ms** | 116 – 1,454 ms |
+| Same, without starting the reply during the pause | 581 ms | 268 – 719 ms |
 
-Phonon produced its first block of speech in **5 ms** in a separate warm synthesis test. A complete turn also includes the pause that ends speech, recognition, chat generation, transport, and browser playback. See the voice tests for timing definitions, hardware, and sample limits. [Speech model tests](voice/README.md) · [Complete turn benchmark](benchmarks/measure_voice_turns.py)
+Add 250 ms for the silence that tells the browser you've stopped, and the browser's own output delay. Replies that use a tool take longer, because the model writes the whole tool call before Atlas can run it; a cached filler phrase plays meanwhile.
 
-## Connect another app
+To reproduce: `python scripts/call_check.py "What is the capital of Japan?" "How many people live there?"`. The Latency panel shows the same stages for your own calls. How each stage is made fast: [UX study, section 4](docs/ux-study.md#4-latency-where-the-time-goes-and-what-atlas-does-about-it).
 
-The three services have separate addresses. Each can run or restart on its own.
+## Settings
 
-| Service | Default address | Interface |
+Atlas reads `ATLAS_*` variables from the environment or from `.env` ([example](.env.example)):
+
+| Variable | Default | |
 | --- | --- | --- |
-| Atlas | `127.0.0.1:8787` | `POST /api/realtime/connect` opens access to a conversation. The client exchanges events on `/v1/realtime`. |
-| Torch | `127.0.0.1:8080` | `GET /v1/models` lists the loaded chat model. `POST /v1/chat/completions` streams its answer. |
-| Speech | `127.0.0.1:8091` | `POST /v1/audio/transcriptions` accepts a WAV file. `POST /v1/audio/speech` returns a WAV file or streams audio samples. |
+| `ATLAS_LLM_URL` | `http://127.0.0.1:8080/v1` | Any OpenAI-compatible server with streamed tool calls |
+| `ATLAS_LLM_KEY` | | Sent as `Authorization: Bearer` |
+| `ATLAS_LLM_MODEL` | first listed | |
+| `ATLAS_SPEECH_URL` | `http://127.0.0.1:8091` | An Atlas Speech service |
+| `ATLAS_HOME` | | Your city, for “the weather here” |
+| `ATLAS_SEARCH` | off | `brave` (with `ATLAS_SEARCH_KEY`) or `searxng` (with `ATLAS_SEARXNG_URL`) |
+| `ATLAS_HOST`, `ATLAS_PORT` | `127.0.0.1`, `8787` | Keep the host on loopback; see [Security](SECURITY.md) |
+| `ATLAS_DATA_DIR` | `data` | Conversations and lists, in SQLite |
 
-The released Torch server works with the separate addresses above. For the optional single-port setup, use a Torch build whose `torch-server --help` lists `--voice-port`. Run the speech service on the Jetson. Start that Torch build with `--voice-port 8091`. Set both `ATLAS_TORCH_BASE_URL` and `ATLAS_AUDIO_BASE_URL` to `http://127.0.0.1:8080/v1`. [Architecture and client protocol](docs/ARCHITECTURE.md) · [Torch audio support](https://github.com/skipauthenticate/torch/pull/33)
+## Learn more
 
-## Help
-
-[Contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/skipauthenticate/atlas/issues/new/choose) · [Security reports](SECURITY.md) · [Assistant features](docs/ASSISTANT_FEATURE_GUIDE.md)
+- [Architecture](docs/architecture.md): how a turn flows through Atlas, and how to add a tool or a provider
+- [Protocols](docs/protocol.md): the live socket, and what a model server or speech service must offer
+- [UX study](docs/ux-study.md): why Atlas behaves the way it does
+- [Design system](docs/design-system.md): tokens, type, components
+- [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md)
 
 ## License
 
-Atlas code uses the MIT license. Speech and chat model files have their own licenses. [Atlas license](LICENSE) · [Speech model licenses](voice/README.md) · [Torch model files](https://github.com/skipauthenticate/torch/blob/main/docs/model-files.md)
+MIT. Model files keep their own licenses: see [Torch's model files](https://github.com/skipauthenticate/torch/blob/main/docs/model-files.md) and [Atlas Speech](https://github.com/skipauthenticate/atlas-speech#license).

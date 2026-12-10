@@ -1,0 +1,14 @@
+name: Feature request
+description: Suggest a change to how Atlas behaves.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and where does Atlas get in the way?
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you'd like
