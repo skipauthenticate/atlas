@@ -1,0 +1,38 @@
+.kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font: var(--weight-medium) var(--text-xs) / 18px var(--font-mono);
+  text-align: center;
+  color: var(--text-muted);
+}
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  min-width: 0;
+}
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.ok {
+  background: var(--success-9);
+}
+.warn {
+  background: var(--voice-9);
+}
+.error {
+  background: var(--danger-9);
+}
+.idle {
+  background: var(--gray-8);
+}

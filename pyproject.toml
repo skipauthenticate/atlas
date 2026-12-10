@@ -1,78 +1,52 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
 
 [project]
 name = "atlas-voice"
-version = "0.2.0"
-description = "Local voice conversations and searchable recording notes with Torch."
+version = "1.0.0"
+description = "A voice assistant harness: talk to any OpenAI-compatible model, with interruptions, tools and low latency."
 readme = "README.md"
-requires-python = ">=3.10"
-license = { text = "MIT" }
-authors = [{ name = "Atlas Voice Contributors" }]
-keywords = ["audio", "transcription", "diarization", "summarization", "local-first"]
+requires-python = ">=3.11"
+license = "MIT"
+keywords = ["voice", "assistant", "speech", "llm", "local-first"]
 classifiers = [
-  "Development Status :: 3 - Alpha",
+  "Development Status :: 4 - Beta",
   "Framework :: FastAPI",
-  "Intended Audience :: Developers",
-  "License :: OSI Approved :: MIT License",
-  "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.10",
-  "Programming Language :: Python :: 3.11",
   "Topic :: Multimedia :: Sound/Audio :: Speech",
 ]
 dependencies = [
-  "fastapi>=0.111",
-  "httpx>=0.27",
-  "jinja2>=3.1",
-  "python-multipart>=0.0.9",
-  "uvicorn[standard]>=0.30",
-  "websockets>=15,<19",
+  "fastapi>=0.115,<1",
+  "uvicorn[standard]>=0.30,<1",
+  "httpx>=0.27,<1",
+  "websockets>=13,<16",
 ]
 
 [project.optional-dependencies]
-vad = ["numpy>=1.26,<3", "sherpa-onnx==2.0.4", "soxr==1.2.0", "onnxruntime>=1.20,<2", "transformers>=4.46,<5"]
-worker = [
-  "whisperx>=3.3",
-  "faster-whisper>=1.1",
-  "pyannote.audio>=3.3",
-  "soundfile>=0.12.1",
-]
-tts = [
-  "faster-qwen3-tts[demo]==0.2.6",
-]
-vector = [
-  "sqlite-vec>=0.1.6",
-]
-dev = [
-  "pytest>=8.0",
-  "ruff>=0.5",
-]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.6"]
 
 [project.scripts]
-atlas-voice = "atlas_voice.cli:main"
-atlas-voice-tts = "atlas_voice.tts_sidecar:main"
+atlas = "atlas.__main__:main"
 
 [project.urls]
 Homepage = "https://github.com/skipauthenticate/atlas"
-Repository = "https://github.com/skipauthenticate/atlas"
 Issues = "https://github.com/skipauthenticate/atlas/issues"
 
-[tool.setuptools.packages.find]
-where = ["."]
-include = ["atlas_voice*", "voice"]
+[tool.hatch.build.targets.wheel]
+packages = ["src/atlas"]
+# The web build lands in src/atlas/web; it is not in git, so include it explicitly.
+artifacts = ["src/atlas/web/**"]
 
-[tool.setuptools.package-data]
-atlas_voice = [
-  "report_assets/*.html",
-  "web/templates/*.html",
-  "web/static/*.css",
-  "web/static/*.js",
-  "web/static/icons/*",
-]
-voice = ["README.md", "requirements.txt", "kitten-requirements.txt", "streaming-requirements.txt"]
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC"]
+ignore = ["E501"]  # the formatter wraps code; prose strings may run long
