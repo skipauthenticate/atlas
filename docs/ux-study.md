@@ -20,19 +20,20 @@ Most voice assistants get one of the first two wrong. With a long silence timeou
 
 ## 2. The moment-to-moment states
 
-A person on a call needs to know, at a glance and from across the room, whether Atlas is listening, working or talking. Atlas has seven states. Each has its own word, color and motion, so no state depends on color alone:
+A person on a call needs to know, at a glance and from across the room, whether Atlas is listening, working or talking. Atlas has seven states, plus muted. Each has its own word in the stage's status line and its own motion in the sphere, so no state depends on colour alone:
 
-| State | Word | Color | Orb motion | Meaning |
-| --- | --- | --- | --- | --- |
-| off | Ready. | gray | still | No microphone |
-| starting | Starting… | teal | dashed rings turning | Waiting for microphone permission |
-| listening | Listening. | teal | rings breathing slowly | Speak any time |
-| hearing | Hearing you. | teal | terrain rises with your voice | Your words are arriving |
-| waiting | Go on… | teal | three beats | You paused mid-thought; Atlas is holding off |
-| thinking | Thinking. | teal | dashed rings turning | A reply is being prepared |
-| speaking | Speaking. | vermilion | rings travel outward | Atlas is talking; talk to cut in |
+| State | Word | Sphere | Meaning |
+| --- | --- | --- | --- |
+| off | Standby | still and dimmed | No microphone |
+| starting | Starting | turning quickly | Waiting for microphone permission |
+| listening | Listening | turning slowly | Speak any time |
+| hearing | Hearing you | ripples with your voice | Your words are arriving |
+| waiting | Go on… | a slow pulse | You paused mid-thought; Atlas is holding off |
+| thinking | Thinking | turning quickly | A reply is being prepared |
+| speaking | Speaking | ripples with Atlas's voice | Atlas is talking; talk to cut in |
+| muted | Muted | still and dimmed | Hold Space to talk |
 
-Teal always means "your turn" and vermilion always means "Atlas's turn". The status text sits in an ARIA live region, so screen readers announce each change. Under reduced motion the orb stops moving and the words carry the state.
+The dot beside the word is orange whenever the microphone is live. The status word sits in an ARIA live region, so screen readers announce each change. Under reduced motion the sphere stops moving and the words carry the state.
 
 **Check:** with the call on, every state change above shows a new word in the status line.
 
@@ -65,7 +66,7 @@ From the last word to the first sound, a reply passes through these stages:
 
 **Speculation on the pause.** When the browser sees about 96 ms of silence after real speech, it tells Atlas. Atlas asks the recognizer for the text so far and starts the reply right away, holding its words and audio back. When the 250 ms pause confirms the end and the final text matches, the held reply is released with its audio already made. If you speak again, the reply is dropped. On the measured set this took the median from 581 ms to 411 ms (README).
 
-The Latency panel shows each turn's stages, so a regression is visible during normal use, not only in a benchmark.
+The call screen shows each reply's stages, so a regression is visible during normal use, not only in a benchmark.
 
 **Check:** `python scripts/call_check.py` before and after any change on this path.
 
@@ -87,12 +88,13 @@ The system prompt (`src/atlas/prompt.py`) asks for one to three spoken sentences
 
 ## 7. The screen
 
-The screen is a working surface for a call, not a chat log. Its layout follows from that:
+The screen is one call, not a chat log. Everything that is not the conversation stays off screen until it matters:
 
-- **The transcript is a script.** Speaker names sit in a narrow margin; Atlas's words are set in a reading serif at the largest size on the page, because they are the content. Your words are set smaller in the interface sans. While you speak, your words appear in italics with a teal cursor, so you can see you're being heard correctly before you finish.
-- **The call dock stays put** at the bottom: orb, state, and at most three controls (mute, stop speaking, end). The composer sits below it, so typing is always one keystroke away (`/`).
-- **The side panel holds state that outlives a sentence:** running timers with a live countdown, lists, and the Latency readout. It folds away on narrow screens.
-- **History is in the sidebar** with the first thing you said as the title. A conversation reopens exactly as the model last saw it.
+- **The stage holds the words.** A dark panel fills the window. What Atlas is saying now is set at the largest size on the page, readable from across a room; what you just said sits above it, and earlier turns step down to body size and fade toward the top. While you speak, your words appear as they are recognized, with an orange cursor, so you can see you're being heard correctly before you finish. Words you cut off stay visible, struck through.
+- **The sphere shows the state.** Beside the words, the orange wireframe sphere from the original Atlas turns, ripples with either voice, and rests when no call is on.
+- **One obvious action.** When no call is on, the stage says "Talk to Atlas" with one orange Start call button. During a call the same place holds mute, stop speaking and End call, with a one-line hint about what you can do now.
+- **Things appear when relevant.** A running timer shows its countdown in the stage's corner until it ends. When Atlas changes a list, the list shows there for eight seconds. History opens as a drawer from the top bar. The last reply's timing (words ready, first token, first sound) sits in the stage's bottom corner, with the median in its tooltip.
+- **Typing is always there.** The field below the stage sends a message; during a call the reply is spoken, otherwise it is text only. `/` focuses it.
 - **Errors say what to do.** "Atlas can't reach the speech service at http://127.0.0.1:8091. Start atlas-speech, or set ATLAS_SPEECH_URL. Typing still works." A blocked microphone gets instructions, not a stack trace.
 
 ## 8. Keyboard and access
@@ -106,7 +108,7 @@ The screen is a working surface for a call, not a chat log. Its layout follows f
 | `/` | Type a message |
 | `Enter` | Send |
 
-Every control is a real button with a label. Focus rings are drawn with the accent color on every interactive element. Text meets WCAG AA contrast in both themes. Motion follows `prefers-reduced-motion`. The transcript is a polite live region.
+The keys are listed in each button's tooltip rather than on screen. Every control is a real button with a label. Focus rings are drawn on every interactive element. Text meets WCAG AA contrast in both themes. Motion follows `prefers-reduced-motion`. The conversation is a polite live region.
 
 ## 9. Known gaps
 

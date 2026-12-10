@@ -9,7 +9,7 @@ It runs no models itself: it drives <a href="https://github.com/skipauthenticate
   <a href="#settings">Settings</a> · <a href="docs/architecture.md">Architecture</a> · <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
-![Atlas during a call: a script-style transcript with a cut-off reply struck through, a running timer and a shopping list](docs/assets/call.png)
+![Atlas during a call: the reply set large on the dark stage beside the orange sphere, an earlier reply cut off and struck through, and two running timers](docs/assets/call.png)
 
 ## Run it
 
@@ -75,7 +75,7 @@ Browsers allow the microphone only on `localhost` or HTTPS. To talk to Atlas run
 
 **Everything else**
 - Conversation history, type or talk, light and dark themes, full keyboard control.
-- A Latency panel that times every reply, stage by stage.
+- Every reply's timing, stage by stage, in the corner of the call.
 
 </td></tr>
 </table>
@@ -88,7 +88,7 @@ Browsers allow the microphone only on `localhost` or HTTPS. To talk to Atlas run
 | `Esc` | Stop Atlas speaking |
 | `/` | Type a message |
 
-<img src="docs/assets/start.png" width="49%" alt="The start page: Say something, with four suggestions"/> <img src="docs/assets/dark.png" width="49%" alt="A call in the dark theme"/>
+<img src="docs/assets/start.png" width="49%" alt="Before a call: Talk to Atlas and one Start call button"/> <img src="docs/assets/dark.png" width="49%" alt="A call in the dark theme"/>
 
 ## Speed
 
@@ -101,7 +101,7 @@ We timed nine short spoken questions from the end of the speaker's last word to 
 
 Add 250 ms for the silence that tells the browser you've stopped, and the browser's own output delay. Replies that use a tool take longer, because the model writes the whole tool call before Atlas can run it; a cached filler phrase plays meanwhile.
 
-To reproduce: `python scripts/call_check.py "What is the capital of Japan?" "How many people live there?"`. The Latency panel shows the same stages for your own calls. How each stage is made fast: [UX study, section 4](docs/ux-study.md#4-latency-where-the-time-goes-and-what-atlas-does-about-it).
+To reproduce: `python scripts/call_check.py "What is the capital of Japan?" "How many people live there?"`. The call screen shows the same stages for your own calls. How each stage is made fast: [UX study, section 4](docs/ux-study.md#4-latency-where-the-time-goes-and-what-atlas-does-about-it).
 
 ## Settings
 
@@ -123,7 +123,7 @@ Atlas reads `ATLAS_*` variables from the environment or from `.env` ([example](.
 - [Architecture](docs/architecture.md): how a turn flows through Atlas, and how to add a tool or a provider
 - [Protocols](docs/protocol.md): the live socket, and what a model server or speech service must offer
 - [UX study](docs/ux-study.md): why Atlas behaves the way it does
-- [Design system](docs/design-system.md): tokens, type, components
+- [Design system](DESIGN.md): colours, type, components and the rules for using them
 - [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md)
 
 ## License

@@ -9,9 +9,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@fontsource-variable/instrument-sans": "^5.3.1",
-    "@fontsource-variable/newsreader": "^5.3.1",
-    "@fontsource/ibm-plex-mono": "^5.3.2",
     "@ricky0123/vad-web": "^0.0.31",
     "lucide-react": "^1.89.0",
     "onnxruntime-web": "^1.31.1",

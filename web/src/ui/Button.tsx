@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 import css from "./Button.module.css";
 
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary" | "ghost" | "danger";
+  variant?: "call" | "primary" | "secondary" | "ghost" | "danger" | "stage";
   size?: "sm" | "md" | "lg";
   icon?: ReactNode;
   /** Icon-only buttons need a label for screen readers; it also shows as a tooltip. */

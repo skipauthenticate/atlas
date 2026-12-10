@@ -4,20 +4,17 @@
   justify-content: center;
   gap: var(--space-2);
   border: 1px solid transparent;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-control);
   font-weight: var(--weight-medium);
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
-}
-.button:active:not(:disabled) {
-  transform: scale(0.97);
+    background var(--duration-fast) var(--ease),
+    border-color var(--duration-fast) var(--ease),
+    color var(--duration-fast) var(--ease);
 }
 .button:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 .button svg {
@@ -25,42 +22,48 @@
 }
 
 .sm {
-  height: 28px;
-  padding: 0 var(--space-2);
-  font-size: var(--text-sm);
-}
-.md {
-  height: 36px;
+  height: 32px;
   padding: 0 var(--space-3);
   font-size: var(--text-sm);
 }
+.md {
+  height: 38px;
+  padding: 0 var(--space-4);
+  font-size: var(--text-sm);
+}
 .lg {
-  height: 48px;
+  height: 44px;
   padding: 0 var(--space-5);
   font-size: var(--text-md);
-  border-radius: var(--radius-full);
+  font-weight: var(--weight-strong);
 }
 .iconOnly.sm {
-  width: 28px;
+  width: 32px;
   padding: 0;
 }
 .iconOnly.md {
-  width: 36px;
+  width: 38px;
   padding: 0;
 }
 .iconOnly.lg {
-  width: 48px;
+  width: 44px;
   padding: 0;
 }
 
-/* Primary is ink: the one decisive action on a page of paper. */
+/* Start call: the one orange button on the page. */
+.call {
+  background: var(--call);
+  color: #fff;
+}
+.call:hover:not(:disabled) {
+  background: var(--call-hover);
+}
 .primary {
-  background: var(--gray-12);
-  color: var(--gray-1);
+  background: var(--text);
+  color: var(--canvas);
 }
 .primary:hover:not(:disabled) {
-  background: var(--accent-10);
-  color: var(--accent-contrast);
+  opacity: 0.88;
 }
 .secondary {
   background: var(--surface);
@@ -68,20 +71,34 @@
 }
 .secondary:hover:not(:disabled) {
   border-color: var(--border-strong);
-  background: var(--bg-subtle);
+  background: var(--surface-muted);
 }
 .ghost {
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-2);
 }
 .ghost:hover:not(:disabled) {
-  background: var(--gray-3);
+  background: var(--surface-muted);
   color: var(--text);
 }
 .danger {
-  background: var(--danger-9);
+  background: var(--danger);
   color: #fff;
 }
 .danger:hover:not(:disabled) {
-  background: var(--danger-11);
+  background: var(--danger-hover);
+}
+
+/* On the dark stage. */
+.stage {
+  background: var(--stage-raised);
+  border-color: var(--stage-rule);
+  color: var(--stage-text);
+}
+.stage:hover:not(:disabled) {
+  border-color: var(--stage-text-3);
+}
+.stage[aria-pressed="true"] {
+  background: var(--stage-text);
+  color: var(--stage);
 }

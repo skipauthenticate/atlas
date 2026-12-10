@@ -1,0 +1,609 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T17:48:19+00:00",
+  "title": "Design System: Atlas",
+  "extensions": {
+    "colorMeta": {
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Canvas",
+        "canonical": "#fafafa",
+        "cssVar": "--canvas",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "canonical": "#ffffff",
+        "cssVar": "--surface",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "surface-muted": {
+        "role": "neutral",
+        "displayName": "Surface Muted",
+        "canonical": "#f3f3f3",
+        "cssVar": "--surface-muted",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#171717",
+        "cssVar": "--text",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Ink 2",
+        "canonical": "#5c5c5c",
+        "cssVar": "--text-2",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Ink 3",
+        "canonical": "#6b6b6b",
+        "cssVar": "--text-3",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#e4e4e4",
+        "cssVar": "--border",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "hairline-strong": {
+        "role": "neutral",
+        "displayName": "Hairline Strong",
+        "canonical": "#c9c9c9",
+        "cssVar": "--border-strong",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "stage": {
+        "role": "neutral",
+        "displayName": "Stage",
+        "canonical": "#242321",
+        "cssVar": "--stage",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252524",
+          "#434240",
+          "#62615f",
+          "#838280",
+          "#a6a5a3",
+          "#cac9c7",
+          "#efeeed"
+        ]
+      },
+      "stage-edge": {
+        "role": "neutral",
+        "displayName": "Stage Edge",
+        "canonical": "#302a27",
+        "cssVar": "--stage-edge",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#272423",
+          "#45413f",
+          "#66605d",
+          "#88817d",
+          "#aaa4a1",
+          "#cdc8c6",
+          "#f1eeec"
+        ]
+      },
+      "stage-rule": {
+        "role": "neutral",
+        "displayName": "Stage Rule",
+        "canonical": "#3a3431",
+        "cssVar": "--stage-rule",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#272423",
+          "#45413f",
+          "#65605d",
+          "#88817d",
+          "#a9a4a1",
+          "#cdc8c6",
+          "#f1eeec"
+        ]
+      },
+      "stage-raised": {
+        "role": "neutral",
+        "displayName": "Stage Raised",
+        "canonical": "#2f2c29",
+        "cssVar": "--stage-raised",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#262523",
+          "#444240",
+          "#63615e",
+          "#85827e",
+          "#a7a4a1",
+          "#cbc9c6",
+          "#f0eeec"
+        ]
+      },
+      "stage-text": {
+        "role": "neutral",
+        "displayName": "Stage Text",
+        "canonical": "#fff6ef",
+        "cssVar": "--stage-text",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#272422",
+          "#45413e",
+          "#66605b",
+          "#89817a",
+          "#aaa49e",
+          "#cdc8c4",
+          "#f1eeeb"
+        ]
+      },
+      "stage-text-2": {
+        "role": "neutral",
+        "displayName": "Stage Text 2",
+        "canonical": "#dcb6a7",
+        "cssVar": "--stage-text-2",
+        "tonalRamp": [
+          "#100a07",
+          "#2e221d",
+          "#513d35",
+          "#765a4f",
+          "#9c796c",
+          "#bb9e92",
+          "#dbc3ba",
+          "#fbeae4"
+        ]
+      },
+      "stage-text-3": {
+        "role": "neutral",
+        "displayName": "Stage Text 3",
+        "canonical": "#a8978e",
+        "cssVar": "--stage-text-3",
+        "tonalRamp": [
+          "#0d0a09",
+          "#2a2421",
+          "#49403b",
+          "#6b5e57",
+          "#8f7f76",
+          "#b0a29b",
+          "#d2c7c1",
+          "#f4ede9"
+        ]
+      },
+      "stage-struck": {
+        "role": "neutral",
+        "displayName": "Stage Struck",
+        "canonical": "#9d928b",
+        "cssVar": "--stage-struck",
+        "tonalRamp": [
+          "#0d0b09",
+          "#282422",
+          "#47413d",
+          "#685f5a",
+          "#8b8079",
+          "#aca39d",
+          "#cfc8c3",
+          "#f2edea"
+        ]
+      },
+      "voice-orange": {
+        "role": "primary",
+        "displayName": "Voice Orange",
+        "canonical": "#ff5b35",
+        "cssVar": "--voice",
+        "tonalRamp": [
+          "#1c0200",
+          "#470d01",
+          "#781c04",
+          "#ac2c0a",
+          "#e24118",
+          "#fa795b",
+          "#ffab92",
+          "#ffdac8"
+        ]
+      },
+      "call-orange": {
+        "role": "primary",
+        "displayName": "Call Orange",
+        "canonical": "#b8461f",
+        "cssVar": "--call",
+        "tonalRamp": [
+          "#180502",
+          "#401609",
+          "#6c2b16",
+          "#9c4124",
+          "#cd5b36",
+          "#e7886a",
+          "#ffb49c",
+          "#ffe0cf"
+        ]
+      },
+      "call-orange-hover": {
+        "role": "primary",
+        "displayName": "Call Orange Hover",
+        "canonical": "#9e3a17",
+        "cssVar": "--call-hover",
+        "tonalRamp": [
+          "#170602",
+          "#3e180d",
+          "#692e1c",
+          "#97462c",
+          "#c7603f",
+          "#e18b70",
+          "#fbb6a1",
+          "#ffe2d2"
+        ]
+      },
+      "live-dot": {
+        "role": "primary",
+        "displayName": "Live Dot",
+        "canonical": "#f17e55",
+        "cssVar": "--live",
+        "tonalRamp": [
+          "#180502",
+          "#3f1709",
+          "#6b2c15",
+          "#9a4323",
+          "#cb5d34",
+          "#e58969",
+          "#feb59c",
+          "#ffe1cf"
+        ]
+      },
+      "danger": {
+        "role": "status",
+        "displayName": "Danger",
+        "canonical": "#a93429",
+        "cssVar": "--danger",
+        "tonalRamp": [
+          "#190503",
+          "#401510",
+          "#6d2922",
+          "#9d3f34",
+          "#ce584a",
+          "#e88677",
+          "#ffb2a6",
+          "#ffdfd6"
+        ]
+      },
+      "danger-hover": {
+        "role": "status",
+        "displayName": "Danger Hover",
+        "canonical": "#8c2a20",
+        "cssVar": "--danger-hover",
+        "tonalRamp": [
+          "#170604",
+          "#3d1813",
+          "#682e26",
+          "#96453b",
+          "#c55f52",
+          "#e08b7d",
+          "#fab6aa",
+          "#ffe1d9"
+        ]
+      },
+      "ok": {
+        "role": "status",
+        "displayName": "OK",
+        "canonical": "#2f8f5b",
+        "cssVar": "--ok",
+        "tonalRamp": [
+          "#020f06",
+          "#0a2c1a",
+          "#184e30",
+          "#277148",
+          "#3a9763",
+          "#71b78b",
+          "#a3d8b5",
+          "#d5f9e0"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Welcome heading on the empty stage only."
+      },
+      "reply": {
+        "displayName": "Reply",
+        "purpose": "Atlas's current reply on the stage."
+      },
+      "said": {
+        "displayName": "Said",
+        "purpose": "The user's words on the stage."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Brand name in the bar and the History drawer heading."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default text, hints, history rows."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Button text."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Stage meta row: state word and model name; readout values."
+      },
+      "mono-small": {
+        "displayName": "Mono Small",
+        "purpose": "Tool chips."
+      }
+    },
+    "darkTheme": {
+      "canvas": "#141312",
+      "surface": "#1c1b1a",
+      "surface-muted": "#232220",
+      "ink": "#efefed",
+      "ink-2": "#b9b6b2",
+      "ink-3": "#9d9994",
+      "hairline": "#2e2c2a",
+      "hairline-strong": "#46433f",
+      "stage": "#1f1e1c",
+      "stage-edge": "#36302c"
+    },
+    "shadows": [
+      {
+        "name": "shadow-2",
+        "value": "0 12px 36px rgb(17 17 17 / 0.12)",
+        "purpose": "History drawer only (dark theme: 0 12px 36px rgb(0 0 0 / 0.5))."
+      },
+      {
+        "name": "focus-ring",
+        "value": "0 0 0 2px var(--canvas), 0 0 0 4px var(--text)",
+        "purpose": "Every :focus-visible element; the composer draws it around the whole field."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.2, 0, 0, 1)",
+        "purpose": "Colour transitions on buttons, dots, composer border."
+      },
+      {
+        "name": "ease-enter",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Arrivals: new lines, notices, drawer slide."
+      },
+      {
+        "name": "duration-fast",
+        "value": "120ms",
+        "purpose": "Hover and border transitions."
+      },
+      {
+        "name": "duration-base",
+        "value": "180ms",
+        "purpose": "Drawer slide, state-dot colour."
+      },
+      {
+        "name": "duration-slow",
+        "value": "240ms",
+        "purpose": "Line and notice arrival (6px rise and fade)."
+      },
+      {
+        "name": "pulse",
+        "value": "1.2s, opacity to 0.35",
+        "purpose": "State dot while hearing or speaking."
+      },
+      {
+        "name": "blink",
+        "value": "1s steps(2)",
+        "purpose": "Voice Orange caret on a line still arriving."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "animations and transitions 1ms, one iteration; sphere drawn still",
+        "purpose": "prefers-reduced-motion: reduce."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact",
+        "value": "860px",
+        "purpose": "At or below: stage body single column, sphere on top, provider status hidden."
+      }
+    ],
+    "layout": {
+      "barHeight": "56px",
+      "drawerWidth": "320px",
+      "mainMaxWidth": "1440px"
+    }
+  },
+  "components": [
+    {
+      "name": "Start Call Button",
+      "kind": "button",
+      "refersTo": "button-call",
+      "description": "The one orange button: starts a call.",
+      "html": "<button class=\"ds-btn ds-btn-call\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z\"/></svg>Start call</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid transparent;border-radius:6px;font:650 0.875rem/1.5 ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;height:44px;padding:0 20px;cursor:pointer;white-space:nowrap;transition:background 120ms cubic-bezier(0.2,0,0,1),border-color 120ms cubic-bezier(0.2,0,0,1),color 120ms cubic-bezier(0.2,0,0,1)} .ds-btn:focus-visible{outline:none;box-shadow:0 0 0 2px #fafafa,0 0 0 4px #171717} .ds-btn-call{background:#b8461f;color:#fff} .ds-btn-call:hover{background:#9e3a17} .ds-btn-call:active{background:#9e3a17}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Surface button with a hairline border, e.g. New conversation.",
+      "html": "<button class=\"ds-btn-secondary\">New conversation</button>",
+      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 16px;border:1px solid #e4e4e4;border-radius:6px;background:#fff;color:#171717;font:560 0.8125rem/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif;cursor:pointer;transition:background 120ms,border-color 120ms} .ds-btn-secondary:hover{border-color:#c9c9c9;background:#f3f3f3} .ds-btn-secondary:active{background:#f3f3f3} .ds-btn-secondary:focus-visible{outline:none;box-shadow:0 0 0 2px #fafafa,0 0 0 4px #171717}"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Unfilled top-bar and drawer action.",
+      "html": "<button class=\"ds-btn-ghost\">History</button>",
+      "css": ".ds-btn-ghost{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid transparent;border-radius:6px;background:transparent;color:#5c5c5c;font:560 0.8125rem/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif;cursor:pointer;transition:background 120ms,color 120ms} .ds-btn-ghost:hover,.ds-btn-ghost:active{background:#f3f3f3;color:#171717} .ds-btn-ghost:focus-visible{outline:none;box-shadow:0 0 0 2px #fafafa,0 0 0 4px #171717}"
+    },
+    {
+      "name": "Stage Button",
+      "kind": "button",
+      "refersTo": "button-stage",
+      "description": "Icon button on the dark stage; inverts when pressed (Mute).",
+      "html": "<button class=\"ds-btn-stage\" aria-label=\"Mute\" aria-pressed=\"false\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"9\" y=\"2\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M19 10v2a7 7 0 0 1-14 0v-2\"/><line x1=\"12\" y1=\"19\" x2=\"12\" y2=\"22\"/></svg></button>",
+      "css": ".ds-btn-stage{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:1px solid #3a3431;border-radius:6px;background:#2f2c29;color:#fff6ef;cursor:pointer;transition:border-color 120ms,background 120ms,color 120ms} .ds-btn-stage:hover{border-color:#a8978e} .ds-btn-stage:active,.ds-btn-stage[aria-pressed=true]{background:#fff6ef;color:#242321} .ds-btn-stage:focus-visible{outline:none;box-shadow:0 0 0 2px #fafafa,0 0 0 4px #171717}"
+    },
+    {
+      "name": "Stage with Conversation Lines",
+      "kind": "custom",
+      "refersTo": "stage",
+      "description": "The dark stage: mono meta row, the user's words, Atlas's reply with a cut-off part struck through.",
+      "html": "<section class=\"ds-stage\"><header class=\"ds-meta\"><span class=\"ds-dot\"></span>Speaking<span class=\"ds-model\">model-name</span></header><ol class=\"ds-lines\"><li class=\"ds-said\">What's the weather tomorrow?</li><li class=\"ds-reply\">Tomorrow looks clear and mild, <s class=\"ds-unheard\">with a light breeze in the afternoon.</s></li></ol></section>",
+      "css": ".ds-stage{border:1px solid #302a27;border-radius:18px;background:#242321;color:#fff6ef;font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;overflow:hidden} .ds-meta{display:flex;align-items:center;gap:8px;padding:16px 32px;font:0.8125rem/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace} .ds-dot{width:7px;height:7px;border-radius:50%;background:#f17e55} .ds-model{margin-left:auto;color:#dcb6a7} .ds-lines{display:flex;flex-direction:column;gap:20px;margin:0;padding:32px;list-style:none} .ds-said{color:#dcb6a7;font-size:1.25rem;line-height:1.35} .ds-reply{font-size:2.25rem;font-weight:500;line-height:1.12;letter-spacing:-0.025em} .ds-unheard{color:#9d928b;text-decoration-color:#ff5b35;text-decoration-thickness:2px}"
+    },
+    {
+      "name": "Timer Notice",
+      "kind": "card",
+      "refersTo": "stage-notice",
+      "description": "A running timer in the stage corner.",
+      "html": "<div class=\"ds-notice\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><line x1=\"10\" y1=\"2\" x2=\"14\" y2=\"2\"/><line x1=\"12\" y1=\"14\" x2=\"15\" y2=\"11\"/><circle cx=\"12\" cy=\"14\" r=\"8\"/></svg><span>tea</span><time class=\"ds-count\">4:37</time></div>",
+      "css": ".ds-notice{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px 12px;width:240px;padding:12px 16px;border:1px solid #3a3431;border-radius:8px;background:#2f2c29;color:#fff6ef;font:560 0.875rem/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums} .ds-notice svg{color:#ff5b35} .ds-count{font-size:1.5rem;font-weight:650;letter-spacing:-0.02em}"
+    },
+    {
+      "name": "Tool Chip",
+      "kind": "chip",
+      "refersTo": "tool-chip",
+      "description": "A tool call shown above Atlas's reply.",
+      "html": "<span class=\"ds-tool\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><polyline points=\"20 6 9 17 4 12\"/></svg>Weather <span class=\"ds-args\">tomorrow</span></span>",
+      "css": ".ds-tool{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border:1px solid #3a3431;border-radius:6px;background:#242321;color:#dcb6a7;font:0.6875rem/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace} .ds-args{color:#a8978e}"
+    },
+    {
+      "name": "Composer",
+      "kind": "input",
+      "refersTo": "composer",
+      "description": "The typed-message field under the stage.",
+      "html": "<form class=\"ds-composer\"><input placeholder=\"Message Atlas…\" aria-label=\"Message\"><button class=\"ds-send\" aria-label=\"Send\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m5 12 7-7 7 7\"/><path d=\"M12 19V5\"/></svg></button></form>",
+      "css": ".ds-composer{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;border:1px solid #e4e4e4;border-radius:8px;background:#fff;transition:border-color 120ms} .ds-composer:focus-within{border-color:#c9c9c9;box-shadow:0 0 0 2px #fafafa,0 0 0 4px #171717} .ds-composer input{flex:1;min-width:0;height:38px;border:0;outline:none;background:none;color:#171717;font:1rem/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif} .ds-composer input::placeholder{color:#6b6b6b} .ds-send{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border:0;border-radius:6px;background:#171717;color:#fafafa;cursor:pointer} .ds-send:hover,.ds-send:active{opacity:0.88} .ds-send:focus-visible{outline:none;box-shadow:0 0 0 2px #fafafa,0 0 0 4px #171717}"
+    },
+    {
+      "name": "Provider Status",
+      "kind": "custom",
+      "refersTo": "top-bar",
+      "description": "A dot plus words in the top bar; colour never stands alone.",
+      "html": "<span class=\"ds-status\"><span class=\"ds-status-dot\"></span>Connected</span>",
+      "css": ".ds-status{display:inline-flex;align-items:center;gap:8px;color:#5c5c5c;font:0.8125rem/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif} .ds-status-dot{width:7px;height:7px;border-radius:50%;background:#2f8f5b}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Voice Studio",
+    "overview": "Atlas is one screen: the call. A plain light shell (white top bar, near-white canvas, hairline borders) frames a single dark stage, and the stage is where the conversation happens. On it, the words of both sides are set large enough to read from across a room, beside an orange wireframe sphere drawn on a canvas that ripples with whichever voice is active. Everything else (history, timers, lists, latency) stays off the stage or in its corners until it matters.\n\nThe look is the original Atlas voice studio, cut down to the call. It refuses the chat-log-with-sidebars layout: no message bubbles, no permanent side panels, no log-first page. The previous warm-paper, serif-transcript design was rejected in full and is not part of this system.\n\nThe stage is dark in both themes. Only the shell changes when the user switches to dark mode.",
+    "keyCharacteristics": [
+      "One dark stage, framed by a neutral light shell; the stage never changes with the theme.",
+      "Words are the interface: Atlas's reply is set at reply size, the user's words smaller and muted, earlier lines step down and fade at the top.",
+      "Orange belongs to Atlas's voice: the sphere, the caret, tool and notice icons, and the strike on cut-off words. One deeper orange fills the Start call button.",
+      "System sans with tight negative tracking on large type; system mono only for measurements and machine facts.",
+      "Flat surfaces separated by hairlines; the only drop shadow is on the history drawer."
+    ],
+    "rules": [
+      {
+        "name": "The One Orange Button Rule",
+        "body": "Call Orange fills exactly one control, Start call. Every other filled button is ink, danger, or stage-raised.",
+        "section": "colors"
+      },
+      {
+        "name": "The Dark Stage Rule",
+        "body": "The stage keeps its dark palette in both themes; only the shell tokens change with `[data-theme=\"dark\"]`.",
+        "section": "colors"
+      },
+      {
+        "name": "The Mono Means Measured Rule",
+        "body": "Monospace appears only on machine facts: state, model name, tool calls, milliseconds. Words people say are never mono.",
+        "section": "typography"
+      }
+    ],
+    "dos": [
+      "**Do** keep the stage dark (#242321 with a #302a27 edge) in both themes.",
+      "**Do** set Atlas's words at reply size (clamp(1.75rem, 3.2vw, 3rem), weight 500, -0.025em) and the user's at said size in #dcb6a7.",
+      "**Do** show cut-off words struck through in #9d928b with a 2px #ff5b35 line, never delete them from view.",
+      "**Do** keep Call Orange (#b8461f) for the Start call button alone.",
+      "**Do** pair every status colour with a word.",
+      "**Do** use system mono only for state, model, tool calls and milliseconds.",
+      "**Do** separate surfaces with 1px hairlines and tone; reserve the drop shadow for the history drawer.",
+      "**Do** respect reduced motion: the sphere is drawn still and animations collapse to 1ms."
+    ],
+    "donts": [
+      "**Don't** render the conversation as message bubbles, a chat log, or with permanent sidebars.",
+      "**Don't** put timers, lists, history or latency on the stage before they matter; they appear when they exist and leave when done.",
+      "**Don't** use Voice Orange (#ff5b35) as a fill behind text; it fails contrast for white text.",
+      "**Don't** bring back the rejected look: warm paper, serif transcript, contour texture, teal and vermilion.",
+      "**Don't** add shadows to buttons, the stage, notices or the composer.",
+      "**Don't** use a radius other than 6px, 8px, or 18px (stage only)."
+    ]
+  }
+}

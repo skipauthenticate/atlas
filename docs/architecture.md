@@ -64,7 +64,7 @@ A finished timer queues an announcement. It plays once nothing is being said or 
 
 ## Storage
 
-`data/atlas.db` (SQLite, WAL) holds conversations (each message stored exactly as sent to the model) and lists. Microphone audio is never stored. Delete a conversation from the sidebar, or remove the file to forget everything.
+`data/atlas.db` (SQLite, WAL) holds conversations (each message stored exactly as sent to the model) and lists. Microphone audio is never stored. Delete a conversation from History, or remove the file to forget everything.
 
 ## Extending
 

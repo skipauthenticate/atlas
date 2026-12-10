@@ -1,0 +1,319 @@
+.stage {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--stage-edge);
+  border-radius: var(--radius-stage);
+  background: var(--stage);
+  color: var(--stage-text);
+}
+
+/* State and model, in the stage's small mono voice. */
+.meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) clamp(18px, 3vw, 44px);
+  color: var(--stage-text);
+  font: var(--text-sm) / 1.4 var(--font-mono);
+}
+.dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--stage-text-3);
+  transition: background var(--duration-base) var(--ease);
+}
+.stage:not([data-state="off"], [data-state="muted"]) .dot {
+  background: var(--live);
+}
+.stage[data-state="hearing"] .dot,
+.stage[data-state="speaking"] .dot {
+  animation: pulse 1.2s var(--ease) infinite;
+}
+.model {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--stage-text-2);
+}
+
+/* Words left, sphere right, as in the original studio. */
+.body {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(16px, 3vw, 48px);
+  min-height: 0;
+  padding-inline: clamp(20px, 5%, 80px);
+}
+.words {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 0;
+  height: 100%;
+}
+/* Notices sit above the sphere, which shrinks to make room rather than being covered. */
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100%;
+  min-height: 0;
+  padding-bottom: var(--space-4);
+}
+.sphere {
+  flex: 1;
+  min-height: 180px; /* notices scroll before the sphere disappears */
+  width: 100%;
+}
+
+.welcome {
+  display: grid;
+  gap: var(--space-3);
+  align-self: center;
+  margin-block: auto;
+}
+.welcome h1 {
+  font-size: var(--text-display);
+  font-weight: 500;
+  line-height: 1.02;
+  letter-spacing: -0.05em;
+}
+.try {
+  max-width: 34ch;
+  color: var(--stage-text-2);
+  font-size: var(--text-lg);
+}
+
+/* The conversation: newest largest at the bottom, earlier lines step back and fade out at the top. */
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-height: 0;
+  margin: 0;
+  padding: var(--space-8) 0 var(--space-8);
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, transparent, #000 15%);
+}
+.lines > :first-child {
+  margin-top: auto;
+}
+.line {
+  overflow-wrap: break-word;
+}
+.said {
+  color: var(--stage-text-2);
+  font-size: var(--text-said);
+  line-height: 1.35;
+}
+.reply {
+  font-size: var(--text-reply);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  text-wrap: pretty;
+}
+.earlier {
+  color: var(--stage-text-3);
+  font-size: var(--text-lg);
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.45;
+}
+.current {
+  animation: arrive var(--duration-slow) var(--ease-enter);
+}
+.unheard {
+  color: var(--stage-struck);
+  text-decoration-color: var(--voice);
+  text-decoration-thickness: 2px;
+}
+.caret {
+  display: inline-block;
+  width: 0.08em;
+  height: 0.9em;
+  margin-left: 0.12em;
+  vertical-align: -0.08em;
+  background: var(--voice);
+  animation: blink 1s steps(2) infinite;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px var(--space-2);
+  border: 1px solid var(--stage-rule);
+  border-radius: var(--radius-control);
+  color: var(--stage-text-2);
+  font: var(--text-xs) / 1.4 var(--font-mono);
+  letter-spacing: 0;
+}
+.args {
+  color: var(--stage-text-3);
+}
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
+/* Things that matter for a while, in the stage's corner. */
+.notices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.notices > * {
+  flex: 0 1 240px;
+}
+.notice {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--stage-rule);
+  border-radius: var(--radius-panel);
+  background: var(--stage-raised);
+  font-weight: var(--weight-medium);
+  animation: arrive var(--duration-slow) var(--ease-enter);
+}
+.notice svg {
+  color: var(--voice);
+}
+.count {
+  font-size: 1.5rem;
+  font-weight: var(--weight-strong);
+  letter-spacing: -0.02em;
+}
+.list ul {
+  grid-column: 2 / -1;
+  margin: 0;
+  padding-left: 1.1em;
+  color: var(--stage-text-2);
+  font-weight: 400;
+}
+
+/* Controls left, timing right. */
+.strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+  padding: var(--space-4) clamp(18px, 3vw, 44px);
+  border-top: 1px solid var(--stage-rule);
+}
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.hint {
+  margin-left: var(--space-3);
+  color: var(--stage-text-2);
+  font-size: var(--text-md);
+}
+.readouts {
+  display: flex;
+  gap: clamp(16px, 3vw, 40px);
+  margin: 0;
+}
+.readouts div {
+  display: grid;
+  gap: 2px;
+}
+.readouts dt {
+  color: var(--stage-text-2);
+  font-size: var(--text-sm);
+}
+.readouts dd {
+  margin: 0;
+  font: var(--weight-medium) var(--text-md) / 1.3 var(--font-mono);
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (max-width: 860px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    padding-inline: var(--space-5);
+  }
+  .side {
+    display: contents;
+  }
+  .sphere {
+    grid-row: 1;
+    justify-self: center;
+    flex: none;
+    width: min(46vw, 200px);
+    aspect-ratio: 1;
+  }
+  .words {
+    grid-row: 2;
+  }
+  .notices {
+    grid-row: 3;
+    justify-content: flex-start;
+    padding-bottom: var(--space-3);
+  }
+  .notices > * {
+    flex: none;
+  }
+  .notice {
+    padding: var(--space-1) var(--space-3);
+  }
+  .count {
+    font-size: var(--text-lg);
+  }
+  .list ul {
+    display: none;
+  }
+  .strip {
+    flex-wrap: wrap;
+  }
+  .hint {
+    display: none;
+  }
+}

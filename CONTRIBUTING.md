@@ -34,7 +34,7 @@ For anything on the path from speech to sound (`session.py`, `speech.py`, `llm.p
 
 - **Scope.** One change per pull request. Say what changes for someone talking to Atlas.
 - **Python.** Formatted by `ruff format`. Keep decision logic pure and in `turns.py` or `chunker.py`, so it can be tested without a network. Session behavior gets a test in `tests/test_session.py` with the fake providers there.
-- **Web.** Components use design tokens only (see [docs/design-system.md](docs/design-system.md)). Every interactive element needs an accessible name and a visible focus state.
+- **Web.** Components use design tokens only (see [DESIGN.md](DESIGN.md)). Every interactive element needs an accessible name and a visible focus state.
 - **Protocol.** Any change to `/api/live` events updates [docs/protocol.md](docs/protocol.md) and `web/src/live/protocol.ts` in the same pull request.
 - **Dependencies.** Add one only when the alternative is more than a page of code, and say why in the pull request.
 - **Commits.** Imperative subject under 72 characters ("Hold tool calls until a reply is adopted"), body explaining why.
